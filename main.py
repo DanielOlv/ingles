@@ -9,6 +9,7 @@ from pydub.effects import compress_dynamic_range, normalize
 import io
 from PySide6.QtWidgets import QApplication
 from player import Player
+from visemas import sequencia_visemas
 
 PERSONAGENS = {
     "Narrador": "Male",
@@ -334,6 +335,7 @@ def carregar_marcadores_dialogo():
                 "personagem": personagem,
                 "intensidade": analisar_intensidade(audio_fala),
                 "intervalo_intensidade_ms": INTERVALO_INTENSIDADE_MS,
+                "visemas": sequencia_visemas(texto, len(audio_fala)),
             }
         )
         marcadores[-1]["texto"] = texto
@@ -570,6 +572,7 @@ async def main(player):
                 "texto": texto,
                 "intensidade": analisar_intensidade(audio),
                 "intervalo_intensidade_ms": INTERVALO_INTENSIDADE_MS,
+                "visemas": sequencia_visemas(texto, len(audio)),
             }
         )
         if personagem == "Narrador":

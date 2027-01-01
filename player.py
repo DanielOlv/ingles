@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from cena import Cena
 from legenda import Legenda
+from visemas import sequencia_visemas, visema_no_tempo
 
 
 class Trilha(QWidget):
@@ -534,7 +535,15 @@ class Player(QWidget):
                 indice = int((atual - marcador["tempo"]) * 1000 / intervalo_ms)
                 if 0 <= indice < len(envelope):
                     intensidade = envelope[indice]
-        self.cena.avatar.definir_intensidade_fala(intensidade)
+                if not marcador.get("visemas") and marcador.get("texto"):
+                    marcador["visemas"] = sequencia_visemas(
+                        marcador["texto"], round((marcador["fim"] - marcador["tempo"]) * 1000)
+                    )
+                self.cena.avatar.definir_visema(visema_no_tempo(marcador, atual))
+            else:
+                self.cena.avatar.definir_visema("repouso")
+        else:
+            self.cena.avatar.definir_visema("repouso")
         self.painel_legenda.atualizar(atual, self.legendas)
         self.trilha.atualizar(atual, self.duracao, self.marcadores, self.cores)
 

@@ -36,8 +36,8 @@ class Avatar2D(QWidget):
         "corpo": ("upper.png", "corpo"),
         "olhos_abertos": ("ollhos abertos.png", "olhos_abertos"),
         "olhos_fechados": ("ollhos fechado.png", "olhos_fechados"),
-        "bocaA": ("boca/A.png", "A"),
-        "bocaRepouso": ("boca/repouso.png", "boca"),
+        **{f"boca_{nome}": (f"boca/{nome}.png", nome) for nome in ("A", "M", "E", "I", "O", "U", "F", "L", "S", "TH", "\u00c3")},
+        "boca_repouso": ("boca/repouso.png", "boca"),
         "cabelo": ("cabelo.png", "cabelo"),
     }
 
@@ -52,7 +52,7 @@ class Avatar2D(QWidget):
         self.setStyleSheet(f"background-color: {fundo};")
         self._pixmaps = self._carregar_componentes(raiz)
         self._olhos_fechados = False
-        self._bocaA = False
+        self._visema = "repouso"
         self._intensidade_suavizada = 0.0
         self._timer_piscar = QTimer(self)
         self._timer_piscar.timeout.connect(self._piscar)
@@ -104,24 +104,18 @@ class Avatar2D(QWidget):
             Qt.TransformationMode.SmoothTransformation,
         )
 
-    def definir_intensidade_fala(self, intensidade):
-        # O envelope RMS sincronizado com o áudio determina o estado da boca.
-        intensidade = max(0.0, min(1.0, float(intensidade)))
-        fator = (
-            self.SUAVIZACAO_ATAQUE
-            if intensidade > self._intensidade_suavizada
-            else self.SUAVIZACAO_LIBERACAO
-        )
-        self._intensidade_suavizada += fator * (
-            intensidade - self._intensidade_suavizada
-        )
-        if self._bocaA:
-            bocaA = self._intensidade_suavizada > self.LIMIAR_FECHAMENTO_BOCA
-        else:
-            bocaA = self._intensidade_suavizada >= self.LIMIAR_ABERTURA_BOCA
-        if bocaA != self._bocaA:
-            self._bocaA = bocaA
+    def definir_visema(self, visema):
+        visema = visema if visema in self.NOMES_BOCA else "repouso"
+        if visema != self._visema:
+            self._visema = visema
             self.update()
+
+    def definir_intensidade_fala(self, intensidade):
+        """Compatibilidade com chamadas antigas baseadas apenas em RMS."""
+        intensidade = max(0.0, min(1.0, float(intensidade)))
+        fator = self.SUAVIZACAO_ATAQUE if intensidade > self._intensidade_suavizada else self.SUAVIZACAO_LIBERACAO
+        self._intensidade_suavizada += fator * (intensidade - self._intensidade_suavizada)
+        self.definir_visema("A" if self._intensidade_suavizada >= self.LIMIAR_ABERTURA_BOCA else "repouso")
 
     def _piscar(self):
         self._olhos_fechados = True
@@ -159,7 +153,7 @@ class Avatar2D(QWidget):
         olhos = self._pixmaps[
             "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
         ]
-        boca = self._pixmaps["bocaA" if self._bocaA else "bocaRepouso"]
+        boca = self._pixmaps.get(f"boca_{self._visema}", self._pixmaps["boca_repouso"])
         cabelo = self._pixmaps["cabelo"]
         olhos_exibidos = olhos.scaled(
             max(1, round(olhos.width() * escala)),
@@ -179,7 +173,7 @@ class Avatar2D(QWidget):
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
-        nome_boca = "bocaA" if self._bocaA else "bocaRepouso"
+        nome_boca = f"boca_{self._visema}" if self._visema != "repouso" else "boca_repouso"
         componente_boca = self.COMPONENTES[nome_boca][1]
         componente_olhos = self.COMPONENTES[
             "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
