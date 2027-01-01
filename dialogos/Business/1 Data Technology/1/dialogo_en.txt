@@ -1,0 +1,84 @@
+[coworking space]
+[Narrador]
+Welcome to the world of business: data technology. Chapter 1: What is Big Data?
+[Casey]
+Entering the job market and getting ahead demands lots of preparation,
+a keen eye for opportunities, and, most of all, the necessary courage to
+take them.
+[Casey]
+A lot has changed throughout the years. Some professions that used to
+exist are no longer a thing, and you can’t deny technology has played
+a huge part in these changes—especially the use of big data to define
+market trends and consumer behavior.
+[Casey]
+In this series, we’ll go over the concept of big data as well as its impacts
+on innovation technology and the way that people do business and
+make money nowadays. We’ll also talk about how big data relates to
+artificial intelligence and the consequences that may emerge from this
+kind of technology.
+[Casey]
+To do so, we’re going to count on some meaningful insights from our
+guests. Two of them will take part in this series since the first episode.
+Let me introduce them to you:
+[Casey]
+This is Keshav Malani, co-founder of Powr of You, an analytics platform
+that allows people to understand their online footprints and make
+money from their data.
+[Casey]
+Meet Richard Weyhrauch, founder of IBUKI, a company designed to be
+the leading source of linguistic data and software products that index,
+process, organize, and search unstructured data.
+[Casey]
+So, let’s get started, shall we? When I say “big data,” what comes to your mind?
+[Keshav Malani]
+From my perspective, big data is extremely large amounts of data that
+can be used to uncover patterns about behavior, about business trends,
+trends in general about population. That’s where big data has been, and
+that’s where it is right now.
+[Keshav Malani]
+Right now, we are actually generating a ton more data through things
+that we never did before. So, before, it was a lot of business transactions –
+when you are filing your taxes, etc. – that was creating a lot of data set.
+[Keshav Malani]
+Now, as people, we are creating data on an ongoing basis. Throughout
+our phones, our social media… Every single second that you are doing
+something, that you’re moving, that you’re getting in your car, it’s
+generating data.
+[Casey]
+Allow me to exemplify what Malani is saying—when you fill out your
+income tax return, for instance, you need to provide some information
+about you: your full name, address, occupation, age, social security
+number, and the amount of money you make… All of that is data on you
+that you’re giving away just by doing something as trivial as paying your
+taxes.
+[Casey]
+And that’s just one example. The widespread use of the internet and
+social media has also taken a considerable part in this process.
+[Casey]
+So, when we say “big data,” are we really talking about something
+completely new?
+[Richard Weyhrauch]
+So, in some ways, big data is a kind of an illusion, because there was
+always big data. Namely, everything you had… Just now you can have
+more.
+[Casey]
+You see? Big data has actually always been around, but we just haven’t
+taken a moment to acknowledge its existence. There wasn’t enough
+technology to deal with the amount of data that we generate on a daily
+basis.
+[Casey]
+But there is now. And that means companies can use this data to better
+understand our behavior as consumers.
+[Casey]
+So, what they do is, first, collect the data. Then, they store it and clean it
+up—by that, I mean they remove all the information that has nothing to
+do with their line of business or their objectives.
+[Casey]
+The next step is to verify the data that is left and analyze it to see if it’s
+valuable to their business. And let me tell you, it almost certainly is.
+[Casey]
+In short, big data is all the information that we give away since we
+are born! We could also say that big data itself is not something new,
+but the way it has been used is. Companies have been exploring
+the potential of big data to help them better understand their line of
+business…and attract consumers.

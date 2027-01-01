@@ -1,0 +1,88 @@
+[coworking space]
+[Narrador]
+Bem-vindo ao universo dos negócios: tecnologia de dados. Capítulo 1: O que é Big Data?
+[Casey]
+Ingressar e avançar no mercado de trabalho requer muito preparo, um
+olhar aguçado para oportunidades, e, mais do que tudo, a coragem
+necessária para aproveitá-las.
+[Casey]
+Muito mudou ao longo dos anos. Algumas profissões que antes existiam
+já não existem mais, e não se pode negar que a tecnologia teve um
+papel enorme nessas mudanças – especialmente o uso de megadados
+para definir tendências de mercado e comportamento do consumidor.
+[Casey]
+Nesta série, vamos ver o conceito de megadados, assim como seu
+impacto na tecnologia da inovação e na maneira como as pessoas
+fazem negócios e dinheiro hoje em dia. Nós também vamos falar sobre
+como os megadados estão ligados à inteligência artificial e sobre as
+consequências que podem decorrer desse tipo de tecnologia.
+[Casey]
+Para isso, vamos contar com alguns insights significativos de nossos
+convidados. Dois deles vão participar dessa série desde o primeiro
+episódio; permita-me apresentá-los:
+[Casey]
+Este é Keshav Malani, cofundador da Powr of You, uma plataforma
+analítica que ajuda as pessoas a entenderem suas pegadas virtuais e
+lucrar com os dados gerados.
+[Casey]
+Conheça Richard Weyhrauch, fundador da IBUKI, uma empresa feita
+para ser a maior fonte de dados linguísticos e produtos de software que
+indexam, processam, organizam e buscam dados desestruturados.
+[Casey]
+Vamos começar?
+Quando eu digo “megadados”, no que você pensa?
+[Keshav Malani]
+Da minha perspectiva, megadados são quantidades extremamente
+grandes de dados que podem ser usados para descobrir padrões
+de comportamento, tendências de negócios, e tendências gerais da
+população. É aí que os megadados estiveram, e é aí que eles estão
+agora.
+[Keshav Malani]
+Atualmente, estamos gerando muito mais dados por meio de coisas que
+nunca fizemos antes. Antes eram as transações de negócios – quando
+você está preenchendo os formulários dos seus impostos, etc. – isso
+estava criando muitos conjuntos de dados.
+[Keshav Malani]
+Agora, como pessoas, estamos gerando dados de forma constante, por
+meio dos nossos telefones, das redes sociais… Cada segundo que você
+faz alguma coisa, que você se move, que você entra no seu carro, isso
+gera dados.
+[Casey]
+Me permita dar um exemplo de o que o Malani está falando – quando
+você faz sua declaração de imposto de renda, você precisa fornecer
+alguns dados a seu respeito: seu nome completo, endereço, ocupação,
+idade, CPF, renda… Tudo isso são dados que você está fornecendo
+fazendo algo tão banal quanto pagar seus impostos.
+[Casey]
+Esse é apenas um exemplo. O uso generalizado da internet e das redes
+sociais também tem um papel considerável nesse processo.
+[Casey]
+Então, quando falamos de “megadados”, estamos realmente falando de
+algo completamente novo?
+[Richard Weyhrauch]
+Em alguns aspectos, megadados são um tipo de ilusão, porque eles
+sempre existiram. Ou seja, tudo o que você tinha… Só que agora você
+pode ter ainda mais.
+[Casey]
+Entendeu? Os megadados sempre existiram, mas nós não tínhamos
+parado para reconhecer a sua existência. Não existia tecnologia
+suficiente para lidar com a quantidade de dados que geramos
+cotidianamente.
+[Casey]
+Mas hoje existe. Isso significa que empresas podem usar esses dados
+para entender melhor nosso comportamento como consumidores.
+[Casey]
+Então, o que elas fazem é: primeiro, elas coletam os dados. Depois,
+armazenam e “limpam” – o que quero dizer com isso é que toda a
+informação que não tem a ver com os objetivos ou linha de negócios
+delas é removida.
+[Casey]
+O próximo passo é verificar todos os dados que restaram e analisá-los
+para ver se eles são relevantes para os negócios dessas empresas. E
+deixa eu te falar, quase sempre são.
+[Casey]
+Para resumir, megadados são todas as informações que fornecemos
+desde que nascemos! Poderíamos também dizer que os megadados
+não são algo novo em si, mas a maneira como eles são usados é. As
+empresas têm explorado o potencial dos megadados para ajudá-las a
+entender sua linha de negócios... e atrair clientes.
