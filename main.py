@@ -288,9 +288,11 @@ def analisar_intensidade(audio, intervalo_ms=INTERVALO_INTENSIDADE_MS):
         return [0.0] * len(niveis_dbfs)
     pico_dbfs = max(niveis_voz)
     return [
-        0.0
-        if nivel == float("-inf")
-        else max(0.0, min(1.0, (nivel - pico_dbfs + 32) / 32))
+        (
+            0.0
+            if nivel == float("-inf")
+            else max(0.0, min(1.0, (nivel - pico_dbfs + 32) / 32))
+        )
         for nivel in niveis_dbfs
     ]
 
@@ -325,13 +327,15 @@ def carregar_marcadores_dialogo():
         if personagem_anterior is not None:
             cursor += 300 if personagem == personagem_anterior else 700
         audio_fala = AudioSegment.from_mp3(caminho_fala)
-        marcadores.append({
-            "tempo": cursor / 1000,
-            "fim": (cursor + len(audio_fala)) / 1000,
-            "personagem": personagem,
-            "intensidade": analisar_intensidade(audio_fala),
-            "intervalo_intensidade_ms": INTERVALO_INTENSIDADE_MS,
-        })
+        marcadores.append(
+            {
+                "tempo": cursor / 1000,
+                "fim": (cursor + len(audio_fala)) / 1000,
+                "personagem": personagem,
+                "intensidade": analisar_intensidade(audio_fala),
+                "intervalo_intensidade_ms": INTERVALO_INTENSIDADE_MS,
+            }
+        )
         marcadores[-1]["texto"] = texto
         cursor += len(audio_fala)
         personagem_anterior = personagem
@@ -597,6 +601,7 @@ async def main(player):
             inicio_ambiente_ms += atraso_narracao_ms
         for marcador in marcadores:
             marcador["tempo"] += atraso_narracao_ms / 1000
+            marcador["fim"] += atraso_narracao_ms / 1000
 
     player.atualizar_geracao(82, "Finalizando a conversa...")
     conversa_completa = adicionar_ambiente(
