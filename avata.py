@@ -7,6 +7,10 @@ from PySide6.QtWidgets import QWidget
 
 
 class Avatar2D(QWidget):
+    LIMIAR_ABERTURA_BOCA = 0.20
+    LIMIAR_FECHAMENTO_BOCA = 0.10
+    SUAVIZACAO_ATAQUE = 0.65
+    SUAVIZACAO_LIBERACAO = 0.40
     ESCALAS_RELATIVAS = {
         "olhos": 0.54,
         "boca_aberta": 2.1,
@@ -43,6 +47,7 @@ class Avatar2D(QWidget):
         }
         self._olhos_fechados = False
         self._boca_aberta = False
+        self._intensidade_suavizada = 0.0
         self._timer_piscar = QTimer(self)
         self._timer_piscar.timeout.connect(self._piscar)
         self._timer_piscar.start(random.randint(2200, 4800))
@@ -70,7 +75,19 @@ class Avatar2D(QWidget):
 
     def definir_intensidade_fala(self, intensidade):
         # O envelope RMS sincronizado com o áudio determina o estado da boca.
-        boca_aberta = float(intensidade) >= 0.16
+        intensidade = max(0.0, min(1.0, float(intensidade)))
+        fator = (
+            self.SUAVIZACAO_ATAQUE
+            if intensidade > self._intensidade_suavizada
+            else self.SUAVIZACAO_LIBERACAO
+        )
+        self._intensidade_suavizada += fator * (
+            intensidade - self._intensidade_suavizada
+        )
+        if self._boca_aberta:
+            boca_aberta = self._intensidade_suavizada > self.LIMIAR_FECHAMENTO_BOCA
+        else:
+            boca_aberta = self._intensidade_suavizada >= self.LIMIAR_ABERTURA_BOCA
         if boca_aberta != self._boca_aberta:
             self._boca_aberta = boca_aberta
             self.update()
