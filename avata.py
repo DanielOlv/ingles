@@ -11,29 +11,17 @@ class Avatar2D(QWidget):
     LIMIAR_FECHAMENTO_BOCA = 0.10
     SUAVIZACAO_ATAQUE = 0.65
     SUAVIZACAO_LIBERACAO = 0.40
+    NOMES_BOCA = frozenset(("M", "I", "A", "Ã", "L", "TH", "O", "E", "S", "F", "U"))
     # Ajuste o tamanho de cada componente aqui. O valor multiplica o tamanho do PNG.
     ESCALAS_RELATIVAS = {
         "olhos": 0.54,
         "boca": 0.75,
-        "M": 0.75,
-        "I": 0.75,
-        "A": 0.75,
-        "Ã": 0.75,
-        "L": 0.75,
-        "TH": 0.75,
-        "O": 0.75,
-        "E": 0.75,
-        "S": 0.75,
-        "F": 0.75,
-        "U": 0.75,
         "cabelo": 3.1256,
     }
     # Posição proporcional ao corpo: (x, y), com 0.0 no início e 1.0 no fim.
     POSICOES = {
         "olhos": (0.50, 0.266),
         "boca": (0.498, 0.4),
-        "M": (0.498, 0.4),
-        "I": (0.498, 0.4),
         "A": (0.498, 0.39),
         "Ã": (0.498, 0.39),
         "L": (0.498, 0.39),
@@ -48,8 +36,8 @@ class Avatar2D(QWidget):
         "corpo": ("upper.png", "corpo"),
         "olhos_abertos": ("ollhos abertos.png", "olhos_abertos"),
         "olhos_fechados": ("ollhos fechado.png", "olhos_fechados"),
-        "boca_aberta": ("boca/A.png", "A"),
-        "boca_repouso": ("boca/boca repouso.png", "boca_repouso"),
+        "bocaA": ("boca/A.png", "A"),
+        "bocaRepouso": ("boca/boca repouso.png", "boca_repouso"),
         "cabelo": ("cabelo.png", "cabelo"),
     }
 
@@ -64,7 +52,7 @@ class Avatar2D(QWidget):
         self.setStyleSheet(f"background-color: {fundo};")
         self._pixmaps = self._carregar_componentes(raiz)
         self._olhos_fechados = False
-        self._boca_aberta = False
+        self._bocaA = False
         self._intensidade_suavizada = 0.0
         self._timer_piscar = QTimer(self)
         self._timer_piscar.timeout.connect(self._piscar)
@@ -81,7 +69,7 @@ class Avatar2D(QWidget):
     @staticmethod
     def _categoria_configuracao(nome):
         nome = str(nome).lower()
-        if nome.startswith("boca"):
+        if nome.upper() in Avatar2D.NOMES_BOCA or nome.startswith("boca"):
             return "boca"
         if nome.startswith("olho"):
             return "olhos"
@@ -127,12 +115,12 @@ class Avatar2D(QWidget):
         self._intensidade_suavizada += fator * (
             intensidade - self._intensidade_suavizada
         )
-        if self._boca_aberta:
-            boca_aberta = self._intensidade_suavizada > self.LIMIAR_FECHAMENTO_BOCA
+        if self._bocaA:
+            bocaA = self._intensidade_suavizada > self.LIMIAR_FECHAMENTO_BOCA
         else:
-            boca_aberta = self._intensidade_suavizada >= self.LIMIAR_ABERTURA_BOCA
-        if boca_aberta != self._boca_aberta:
-            self._boca_aberta = boca_aberta
+            bocaA = self._intensidade_suavizada >= self.LIMIAR_ABERTURA_BOCA
+        if bocaA != self._bocaA:
+            self._bocaA = bocaA
             self.update()
 
     def _piscar(self):
@@ -171,7 +159,7 @@ class Avatar2D(QWidget):
         olhos = self._pixmaps[
             "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
         ]
-        boca = self._pixmaps["boca_aberta" if self._boca_aberta else "boca_repouso"]
+        boca = self._pixmaps["bocaA" if self._bocaA else "bocaRepouso"]
         cabelo = self._pixmaps["cabelo"]
         olhos_exibidos = olhos.scaled(
             max(1, round(olhos.width() * escala)),
@@ -191,7 +179,7 @@ class Avatar2D(QWidget):
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
-        nome_boca = "boca_aberta" if self._boca_aberta else "boca_repouso"
+        nome_boca = "bocaA" if self._bocaA else "bocaRepouso"
         componente_boca = self.COMPONENTES[nome_boca][1]
         componente_olhos = self.COMPONENTES[
             "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
