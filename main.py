@@ -7,6 +7,7 @@ import re
 from pydub import AudioSegment
 from pydub.effects import compress_dynamic_range, normalize
 import io
+from PySide6.QtWidgets import QApplication
 from player import Player
 
 PERSONAGENS = {
@@ -602,4 +603,7 @@ def executar_geracao(player):
 
 
 if __name__ == "__main__":
-    Player(gerador=executar_geracao)
+    app = QApplication.instance() or QApplication([])
+    player = Player(gerador=executar_geracao)
+    player.show()
+    app.exec()

@@ -1,105 +1,195 @@
 import os
-import time
 import threading
-import tkinter as tk
-from tkinter import ttk
 
-import pygame
-from pydub import AudioSegment
-from avata import Avatar2D
+from PySide6.QtCore import Qt, QTimer, Signal, QUrl, QEvent
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QGridLayout,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
 
-
-class BotaoCircular(tk.Canvas):
-    def __init__(self, pai, texto, comando, principal=False):
-        self.diametro = 56 if principal else 46
-        self.cor = "#ff0033" if principal else "#272727"
-        self.cor_hover = "#cc0029" if principal else "#3a3a3a"
-        self.texto = texto
-        self.comando = comando
-        super().__init__(
-            pai,
-            width=self.diametro,
-            height=self.diametro,
-            bg="#0f0f0f",
-            highlightthickness=0,
-            cursor="hand2",
-        )
-        self.bind("<Button-1>", lambda _evento: self.comando())
-        self.bind(
-            "<Enter>",
-            lambda _evento: self.itemconfigure(self.circulo, fill=self.cor_hover),
-        )
-        self.bind(
-            "<Leave>", lambda _evento: self.itemconfigure(self.circulo, fill=self.cor)
-        )
-        margem = 1
-        self.circulo = self.create_oval(
-            margem,
-            margem,
-            self.diametro - margem,
-            self.diametro - margem,
-            fill=self.cor,
-            outline="",
-        )
-        self.rotulo = self.create_text(
-            self.diametro / 2,
-            self.diametro / 2,
-            text=self.texto,
-            fill="white",
-            font=("Arial", 15 if principal else 10, "bold"),
-        )
-
-    def set_text(self, texto):
-        self.itemconfigure(self.rotulo, text=texto)
+from cena import Cena
+from legenda import Legenda
 
 
-class VolumeSlider(tk.Canvas):
-    def __init__(self, pai, comando):
-        super().__init__(
-            pai,
-            width=112,
-            height=36,
-            bg="#0f0f0f",
-            highlightthickness=0,
-            cursor="hand2",
-        )
-        self.valor = 100
-        self.comando = comando
-        self.bind("<Configure>", lambda _evento: self.desenhar())
-        self.bind("<Button-1>", self.ajustar)
-        self.bind("<B1-Motion>", self.ajustar)
-
-    def get(self):
-        return self.valor
-
-    def set(self, valor):
-        self.valor = max(0, min(100, float(valor)))
-        self.desenhar()
-
-    def ajustar(self, evento):
-        largura = max(1, self.winfo_width() - 16)
-        self.valor = max(0, min(100, (evento.x - 8) / largura * 100))
-        self.desenhar()
-        self.comando(self.valor)
-
-    def desenhar(self):
-        self.delete("all")
-        inicio, fim = 8, max(9, self.winfo_width() - 8)
-        x = inicio + (fim - inicio) * self.valor / 100
-        y = self.winfo_height() / 2
-        self.create_line(inicio, y, fim, y, fill="#4a4a4a", width=4, capstyle="round")
-        if x > inicio:
-            self.create_line(inicio, y, x, y, fill="#f1f1f1", width=4, capstyle="round")
-        self.create_oval(x - 6, y - 6, x + 6, y + 6, fill="#f1f1f1", outline="")
-
-
-class Player:
+class Trilha(QWidget):
     PULO_SEGUNDOS = 3
-    FRACAO_ALTURA_LEGENDA = 0.2
-    MARGEM_LEGENDA = 60
-    FONTE_MINIMA = 10
-    FONTE_MAXIMA = 24
-    FATOR_FONTE_JANELA = 0.022
+
+    def __init__(self, pai):
+        super().__init__(pai)
+        self.setFixedHeight(60)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMouseTracking(True)
+        self.duracao = 0.0
+        self.posicao = 0.0
+        self.marcadores = []
+        self.cores = {}
+        self.tooltip = None
+        self.arrastando = False
+        self.mouse_x = None
+        self.arrastou = False
+
+    def atualizar(self, posicao, duracao, marcadores, cores):
+        self.posicao = posicao
+        self.duracao = duracao
+        self.marcadores = marcadores
+        self.cores = cores
+        self.update()
+
+    def tempo_na_posicao(self, x):
+        largura = max(1, self.width() - 16)
+        return max(0, min(self.duracao, (x - 8) / largura * self.duracao))
+
+    def tempo_para_clique(self, x):
+        tempo = self.tempo_na_posicao(x)
+        if not self.marcadores:
+            return tempo
+        marcador = min(self.marcadores, key=lambda item: abs(item["tempo"] - tempo))
+        return (
+            max(0, marcador["tempo"] - 1)
+            if abs(marcador["tempo"] - tempo) <= 3
+            else tempo
+        )
+
+    def mousePressEvent(self, evento):
+        if evento.button() == Qt.MouseButton.LeftButton:
+            self.arrastando = True
+            self.arrastou = False
+
+    def mouseMoveEvent(self, evento):
+        self.mouse_x = evento.position().x()
+        self.tooltip = self._marcador_no_x(self.mouse_x)
+        if self.arrastando and evento.buttons() & Qt.MouseButton.LeftButton:
+            self.arrastou = True
+            self.window().ir_para(self.tempo_na_posicao(self.mouse_x))
+        self.update()
+
+    def leaveEvent(self, evento):
+        self.mouse_x = None
+        self.tooltip = None
+        self.update()
+
+    def mouseReleaseEvent(self, evento):
+        self.arrastando = False
+        if evento.button() == Qt.MouseButton.LeftButton and not self.arrastou:
+            self.window().ir_para(self.tempo_na_posicao(evento.position().x()))
+        self.arrastou = False
+
+    def _marcador_no_x(self, x):
+        if not self.marcadores:
+            return None
+        largura = max(1, self.width() - 16)
+        marcador = min(
+            self.marcadores,
+            key=lambda item: abs(
+                8 + largura * item["tempo"] / max(self.duracao, 1) - x
+            ),
+        )
+        pos_x = 8 + largura * marcador["tempo"] / max(self.duracao, 1)
+        return marcador if abs(pos_x - x) <= 9 else None
+
+    def paintEvent(self, evento):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        largura = self.width()
+        if largura <= 1:
+            return
+        inicio, fim = 8, largura - 8
+        y = 48
+        progresso = inicio + (fim - inicio) * self.posicao / max(self.duracao, 1)
+        painter.setPen(
+            QPen(QColor("#4a4a4a"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        )
+        painter.drawLine(inicio, y, fim, y)
+        painter.setPen(
+            QPen(QColor("#ff0033"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        )
+        painter.drawLine(inicio, y, round(progresso), y)
+        for marcador in self.marcadores:
+            x = inicio + (fim - inicio) * marcador["tempo"] / max(self.duracao, 1)
+            painter.setPen(
+                QPen(QColor(self.cores.get(marcador["personagem"], "#ffffff")), 3)
+            )
+            painter.drawLine(round(x), 40, round(x), 56)
+        painter.setBrush(QColor("#ff0033"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(round(progresso - 6), y - 6, 12, 12)
+        if self.tooltip:
+            texto = f'{self.tooltip["personagem"]} · {Player.formatar_tempo(self.tooltip["tempo"])}'
+            painter.setPen(QColor("#ffffff"))
+            painter.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+            largura_texto = painter.fontMetrics().horizontalAdvance(texto) + 18
+            x = max(55, min(largura - 55, self.mouse_x or 55))
+            painter.fillRect(
+                round(x - largura_texto / 2), 2, largura_texto, 25, QColor("#303030")
+            )
+            painter.drawText(
+                round(x - largura_texto / 2),
+                2,
+                largura_texto,
+                25,
+                Qt.AlignmentFlag.AlignCenter,
+                texto,
+            )
+
+
+class ControleVolume(QWidget):
+    def __init__(self, botao, slider, pai=None):
+        super().__init__(pai)
+        self.botao = botao
+        self.slider = slider
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addWidget(self.slider)
+        layout.addWidget(self.botao)
+        self.slider.hide()
+        self.botao.installEventFilter(self)
+        self.slider.installEventFilter(self)
+
+    def _mostrar_slider(self):
+        self.slider.show()
+
+    def _ocultar_slider(self):
+        if not self.botao.hasFocus() and not self.slider.hasFocus():
+            self.slider.hide()
+
+    def enterEvent(self, evento):
+        self._mostrar_slider()
+        super().enterEvent(evento)
+
+    def leaveEvent(self, evento):
+        self._ocultar_slider()
+        super().leaveEvent(evento)
+
+    def focusInEvent(self, evento):
+        self._mostrar_slider()
+        super().focusInEvent(evento)
+
+    def focusOutEvent(self, evento):
+        QTimer.singleShot(0, self._ocultar_slider)
+        super().focusOutEvent(evento)
+
+    def eventFilter(self, observado, evento):
+        if observado in (self.botao, self.slider):
+            if evento.type() == QEvent.Type.FocusIn:
+                self._mostrar_slider()
+            elif evento.type() == QEvent.Type.FocusOut:
+                QTimer.singleShot(0, self._ocultar_slider)
+        return super().eventFilter(observado, evento)
+
+
+class Player(QWidget):
+    PULO_SEGUNDOS = 3
     CORES_PERSONAGENS = [
         "#ff5252",
         "#1dd326",
@@ -108,16 +198,27 @@ class Player:
         "#006eff",
         "#ff8800",
     ]
+    LEGENDA_FATOR_VERTICAL = 0.78
+    LEGENDA_FATOR_ALTURA = 0.12
+    LEGENDA_ALTURA_MINIMA = 10
+    LEGENDA_ALTURA_MAXIMA = 72
+
+    geracao_atualizada = Signal(float, str)
+    falha_geracao_sinal = Signal(str)
+    audio_carregado = Signal(str, list, list, int)
 
     def __init__(self, caminho_audio=None, marcadores=None, gerador=None):
+        super().__init__()
         self.caminho_audio = caminho_audio
-        self.duracao = (
-            len(AudioSegment.from_mp3(caminho_audio)) / 1000 if caminho_audio else 0
-        )
-        self.audio_pronto = caminho_audio is not None
+        self.duracao = 0.0
         self.marcadores = sorted(marcadores or [], key=lambda item: item["tempo"])
         self.legendas = []
-        self.cache_alturas_legendas = {}
+        self.audio_pronto = False
+        self.posicao = 0.0
+        self.reproduzindo = False
+        self.pausado = False
+        self.volume = 1.0
+        self.mutado = False
         self.cores = {}
         for marcador in self.marcadores:
             nome = marcador["personagem"]
@@ -126,473 +227,252 @@ class Player:
                     len(self.cores) % len(self.CORES_PERSONAGENS)
                 ]
 
-        self.posicao = 0.0
-        self.inicio_reproducao = None
-        self.reproduzindo = False
-        self.pausado = False
-        self.arrastando = False
-        self.retomar_apos_arraste = False
-        self.timer_generation = 0
-        self.volume = 1.0
-        self.mutado = False
+        self.geracao_atualizada.connect(self._atualizar_geracao_ui)
+        self.falha_geracao_sinal.connect(self._falha_geracao_ui)
+        self.audio_carregado.connect(self._carregar_audio_ui)
 
-        pygame.mixer.init()
-        if caminho_audio:
-            pygame.mixer.music.load(caminho_audio)
-
-        self.janela = tk.Tk()
-        self.janela.title("Player")
-        self.janela.geometry("960x600")
-        self.janela.minsize(680, 470)
-        self.janela.state("zoomed")
-        self.janela.configure(bg="#0f0f0f")
+        self.setWindowTitle("Player")
+        self.resize(960, 600)
+        self.setMinimumSize(680, 470)
+        self.setStyleSheet("background-color: #0f0f0f; color: #f1f1f1;")
         caminho_icone = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "player.ico"
         )
-        self.janela.iconbitmap(default=caminho_icone)
-        self.janela.iconbitmap(caminho_icone)
-        self.janela.bind("<space>", self.atalho_espaco)
-        self.janela.bind("<Left>", lambda _evento: self.buscar(-self.PULO_SEGUNDOS))
-        self.janela.bind("<Right>", lambda _evento: self.buscar(self.PULO_SEGUNDOS))
-        self.janela.bind("<Shift-Left>", lambda _evento: self.buscar(-15))
-        self.janela.bind("<Shift-Right>", lambda _evento: self.buscar(15))
-        self.janela.bind(
-            "<Configure>",
-            lambda _evento: self.janela.after_idle(self._imprimir_dimensoes_legenda),
-        )
+        if os.path.isfile(caminho_icone):
+            self.setWindowIcon(QIcon(caminho_icone))
 
-        self.criar_interface()
-        self.janela.protocol("WM_DELETE_WINDOW", self.fechar)
+        self.audio_saida = QAudioOutput()
+        self.reprodutor = QMediaPlayer()
+        self.reprodutor.setAudioOutput(self.audio_saida)
+        self.reprodutor.positionChanged.connect(self._posicao_mudou)
+        self.reprodutor.playbackStateChanged.connect(self._estado_mudou)
+        self.reprodutor.mediaStatusChanged.connect(self._estado_midia_mudou)
+
+        self._criar_interface()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._atualizar_progresso)
+        self._timer.start(100)
+
+        if caminho_audio:
+            self._carregar_audio_inicial(caminho_audio)
         if gerador:
-            self.janela.after(
+            QTimer.singleShot(
                 100,
                 lambda: threading.Thread(
                     target=gerador, args=(self,), daemon=True
                 ).start(),
             )
-        self.janela.mainloop()
 
-    def _ajustar_altura_legenda(self, _evento=None):
-        if not hasattr(self, "painel_legenda"):
-            return
+    def _criar_interface(self):
+        raiz = QVBoxLayout(self)
+        raiz.setContentsMargins(0, 0, 0, 0)
+        self.cena = Cena(self)
+        raiz.addWidget(self.cena, 1)
+
+        self.painel_geracao = QWidget(self)
+        layout_geracao = QVBoxLayout(self.painel_geracao)
+        self.status_geracao = QLabel("Aguardando geração...")
+        self.status_geracao.setStyleSheet("color: #aaaaaa;")
+        self.barra_geracao = QProgressBar()
+        self.barra_geracao.setRange(0, 100)
+        self.barra_geracao.setTextVisible(False)
+        self.barra_geracao.setStyleSheet(
+            "QProgressBar {background:#303030;border:none;height:8px;} QProgressBar::chunk {background:#ff0033;}"
+        )
+        layout_geracao.addWidget(self.status_geracao)
+        layout_geracao.addWidget(self.barra_geracao)
+        self.painel_geracao.setFixedWidth(460)
+        raiz.addWidget(self.painel_geracao, 0, Qt.AlignmentFlag.AlignHCenter)
+
+        rodape = QWidget(self)
+        self.rodape = rodape
+        rodape.setStyleSheet("background-color: #0f0f0f;")
+        layout_rodape = QVBoxLayout(rodape)
+        layout_rodape.setContentsMargins(20, 0, 20, 10)
+        self.painel_legenda = Legenda(rodape)
+        self.painel_legenda.setParent(self)
+        self.painel_legenda.raise_()
+
+        linha_tempo = QHBoxLayout()
+        self.tempo_atual = QLabel("00:00")
+        self.tempo_total = QLabel("00:00")
+        self.tempo_atual.setStyleSheet("color:#aaaaaa")
+        self.tempo_total.setStyleSheet("color:#aaaaaa")
+        self.trilha = Trilha(rodape)
+        linha_tempo.addWidget(self.tempo_atual)
+        linha_tempo.addWidget(self.trilha, 1)
+        linha_tempo.addWidget(self.tempo_total)
+        layout_rodape.addLayout(linha_tempo)
+
+        controles = QGridLayout()
+        controles.setContentsMargins(0, 0, 0, 0)
+        controles.setColumnStretch(0, 1)
+        controles.setColumnStretch(1, 0)
+        controles.setColumnStretch(2, 1)
+
+        controles_centro = QHBoxLayout()
+        controles_centro.setSpacing(10)
+        self.botao_voltar = self._botao("−3", lambda: self.buscar(-3))
+        self.botao = self._botao("▶", self.reproduzir, principal=True)
+        self.botao_avancar = self._botao("+3", lambda: self.buscar(3))
+        controles_centro.addWidget(self.botao_voltar)
+        controles_centro.addWidget(self.botao)
+        controles_centro.addWidget(self.botao_avancar)
+        controles.addLayout(controles_centro, 0, 1)
+
+        self.slider_volume = QSlider(Qt.Orientation.Horizontal)
+        self.slider_volume.setRange(0, 100)
+        self.slider_volume.setValue(100)
+        self.slider_volume.setFixedWidth(96)
+        self.slider_volume.setFixedHeight(24)
+        self.slider_volume.setStyleSheet(
+            "QSlider::groove:horizontal {height:4px;background:#4a4a4a;border-radius:2px;} "
+            "QSlider::handle:horizontal {width:12px;height:12px;margin:-4px 0;"
+            "background:#ffffff;border-radius:6px;} "
+            "QSlider::sub-page:horizontal {background:#ff0033;border-radius:2px;}"
+        )
+        self.slider_volume.valueChanged.connect(self.alterar_volume)
+        self.botao_volume = self._botao("🔊", self.alternar_mudo)
+        self.botao_volume.setStyleSheet(
+            "QPushButton {border:none;background:transparent;color:white;"
+            "font-weight:bold;font-size:17px;} "
+            "QPushButton:hover {background:transparent;color:#dddddd;}"
+        )
+        self.controle_volume = ControleVolume(
+            self.botao_volume, self.slider_volume, rodape
+        )
+        controles.addWidget(self.controle_volume, 0, 2, Qt.AlignmentFlag.AlignRight)
+        layout_rodape.addLayout(controles)
+        raiz.addWidget(rodape)
+        QTimer.singleShot(0, self._posicionar_legenda)
+
+    def _posicionar_legenda(self):
+        margem = 20
         altura = max(
-            1,
-            round(self.janela.winfo_height() * self.FRACAO_ALTURA_LEGENDA),
+            self.LEGENDA_ALTURA_MINIMA,
+            min(
+                self.LEGENDA_ALTURA_MAXIMA,
+                round(self.height() * self.LEGENDA_FATOR_ALTURA),
+            ),
         )
-        self.avatar.pack_configure(pady=(0, altura))
-        self.rodape.place(
-            relx=0.5,
-            rely=1.0,
-            relwidth=0.94,
-            relheight=self.FRACAO_ALTURA_LEGENDA,
-            anchor="s",
-        )
-        self.painel_legenda.configure(height=max(1, round(altura * 0.72)))
-
-    def _imprimir_dimensoes_legenda(self):
-        if not hasattr(self, "painel_legenda"):
-            return
-        print(
-            "Legenda resize:",
-            f"janela={self.janela.winfo_width()}x{self.janela.winfo_height()}",
-            f"painel={self.painel_legenda.winfo_width()}x"
-            f"{self.painel_legenda.winfo_height()}",
-            f"fracao_altura={self.FRACAO_ALTURA_LEGENDA}",
+        self.painel_legenda.setFixedHeight(altura)
+        centro_y = round(self.height() * self.LEGENDA_FATOR_VERTICAL)
+        y = centro_y - altura // 2
+        self.painel_legenda.setGeometry(
+            margem,
+            max(0, min(y, self.height() - altura)),
+            max(1, self.cena.width() - margem * 2),
+            altura,
         )
 
-    def atualizar_geracao(self, percentual, mensagem):
-        def atualizar():
-            if not self.janela.winfo_exists():
-                return
-            self.status_geracao.set(mensagem)
-            self.valor_geracao.set(max(0, min(100, percentual)))
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        if hasattr(self, "painel_legenda"):
+            self._posicionar_legenda()
 
-        try:
-            self.janela.after(0, atualizar)
-        except tk.TclError:
-            pass
-
-    def falha_geracao(self, mensagem):
-        def atualizar():
-            if self.janela.winfo_exists():
-                self.status_geracao.set(mensagem)
-                for widget in self.painel_geracao.winfo_children():
-                    if isinstance(widget, tk.Label):
-                        widget.configure(fg="#ff6b6b")
-
-        try:
-            self.janela.after(0, atualizar)
-        except tk.TclError:
-            pass
-
-    def carregar_audio(
-        self, caminho_audio, marcadores=None, legendas=None, duracao_ms=None
-    ):
-        def carregar():
-            if not self.janela.winfo_exists():
-                return
-            pygame.mixer.music.load(caminho_audio)
-            self.caminho_audio = caminho_audio
-            self.duracao = (
-                duracao_ms / 1000
-                if duracao_ms is not None
-                else len(AudioSegment.from_mp3(caminho_audio)) / 1000
+    def _botao(self, texto, comando, principal=False):
+        botao = QPushButton(texto)
+        botao.setFixedSize(56 if principal else 46, 56 if principal else 46)
+        botao.setStyleSheet(
+            "QPushButton {border:none;border-radius:%dpx;background:%s;color:white;font-weight:bold;font-size:%dpx;} "
+            "QPushButton:hover {background:%s;}"
+            % (
+                28 if principal else 23,
+                "#ff0033" if principal else "#272727",
+                20 if principal else 17,
+                "#cc0029" if principal else "#3a3a3a",
             )
-            self.posicao = 0
-            self.marcadores = sorted(marcadores or [], key=lambda item: item["tempo"])
-            self.legendas = sorted(legendas or [], key=lambda item: item["tempo"])
-            self.cache_alturas_legendas.clear()
-            self.cores.clear()
-            for marcador in self.marcadores:
-                nome = marcador["personagem"]
-                if nome not in self.cores:
-                    self.cores[nome] = self.CORES_PERSONAGENS[
-                        len(self.cores) % len(self.CORES_PERSONAGENS)
-                    ]
-            self.audio_pronto = True
-            self.tempo_total.set(self.formatar_tempo(self.duracao))
-            self.painel_geracao.place_forget()
-            self.atualizar_exibicao()
-
-        try:
-            self.janela.after(0, carregar)
-        except tk.TclError:
-            pass
-
-    def criar_interface(self):
-        self.avatar = Avatar2D(self.janela)
-        self.avatar.pack(fill="both", expand=True)
-
-        self.painel_geracao = tk.Frame(self.janela, bg="#0f0f0f")
-        self.status_geracao = tk.StringVar(value="Aguardando gera\u00e7\u00e3o...")
-        tk.Label(
-            self.painel_geracao,
-            textvariable=self.status_geracao,
-            font=("Arial", 11),
-            fg="#aaaaaa",
-            bg="#0f0f0f",
-        ).pack(fill="x", pady=(0, 10))
-        estilo = ttk.Style(self.janela)
-        estilo.configure(
-            "Geracao.Horizontal.TProgressbar",
-            troughcolor="#303030",
-            background="#ff0033",
-            bordercolor="#303030",
-            lightcolor="#ff0033",
-            darkcolor="#ff0033",
         )
-        self.valor_geracao = tk.DoubleVar(value=0)
-        self.barra_geracao = ttk.Progressbar(
-            self.painel_geracao,
-            variable=self.valor_geracao,
-            maximum=100,
-            mode="determinate",
-            style="Geracao.Horizontal.TProgressbar",
-        )
-        self.barra_geracao.pack(fill="x")
-        self.painel_geracao.place(relx=0.5, rely=0.46, relwidth=0.46, anchor="center")
+        botao.clicked.connect(comando)
+        return botao
 
-        self.rodape = tk.Frame(self.janela, bg="#0f0f0f")
-        self.rodape.place(
-            relx=0.5,
-            rely=1.0,
-            relwidth=0.94,
-            relheight=self.FRACAO_ALTURA_LEGENDA,
-            anchor="s",
-        )
-        self.painel_legenda = tk.Canvas(
-            self.rodape,
-            height=1,
-            bg="#0f0f0f",
-            highlightthickness=0,
-        )
-        self.painel_legenda.pack(fill="x", pady=(0, 8))
-        self.janela.bind("<Configure>", self._ajustar_altura_legenda)
-        self.tempo_atual = tk.StringVar(value=self.formatar_tempo(0))
-        self.tempo_total = tk.StringVar(value=self.formatar_tempo(self.duracao))
-        linha_tempo = tk.Frame(self.rodape, bg="#0f0f0f")
-        linha_tempo.pack(fill="x")
-        tk.Label(
-            linha_tempo,
-            textvariable=self.tempo_atual,
-            fg="#aaaaaa",
-            bg="#0f0f0f",
-            font=("Arial", 9),
-        ).pack(side="left", padx=(0, 10))
-        tk.Label(
-            linha_tempo,
-            textvariable=self.tempo_total,
-            fg="#aaaaaa",
-            bg="#0f0f0f",
-            font=("Arial", 9),
-        ).pack(side="right", padx=(10, 0))
-        self.trilha = tk.Canvas(
-            linha_tempo,
-            height=60,
-            bg="#0f0f0f",
-            highlightthickness=0,
-            cursor="hand2",
-        )
-        self.trilha.pack(side="left", fill="x", expand=True, pady=(3, 10))
-        self.trilha.bind("<Configure>", lambda _evento: self.desenhar_trilha())
-        self.trilha.bind("<Button-1>", self.iniciar_arraste)
-        self.trilha.bind("<B1-Motion>", self.mover_arraste)
-        self.trilha.bind("<ButtonRelease-1>", self.finalizar_arraste)
-        self.trilha.bind("<Motion>", self.mostrar_tooltip_marcador)
-        self.trilha.bind("<Leave>", self.esconder_tooltip_marcador)
+    def keyPressEvent(self, evento):
+        if evento.key() == Qt.Key.Key_Space:
+            self.reproduzir()
+        elif evento.key() == Qt.Key.Key_Left:
+            self.buscar(
+                -15 if evento.modifiers() & Qt.KeyboardModifier.ShiftModifier else -3
+            )
+        elif evento.key() == Qt.Key.Key_Right:
+            self.buscar(
+                15 if evento.modifiers() & Qt.KeyboardModifier.ShiftModifier else 3
+            )
+        else:
+            super().keyPressEvent(evento)
 
-        controles = tk.Frame(self.rodape, bg="#0f0f0f", height=62)
-        controles.pack(fill="x")
-        controles.pack_propagate(False)
-        volume = tk.Frame(controles, bg="#0f0f0f")
-        volume.place(relx=1, rely=0.5, anchor="e")
-        self.botao_volume = tk.Button(
-            volume,
-            text="\U0001f50a",
-            command=self.alternar_mudo,
-            font=("Segoe UI Emoji", 21),
-            fg="#f1f1f1",
-            bg="#0f0f0f",
-            activeforeground="#ffffff",
-            activebackground="#0f0f0f",
-            relief="flat",
-            borderwidth=0,
-            highlightthickness=0,
-            padx=2,
-            pady=0,
-            cursor="hand2",
-        )
-        self.botao_volume.pack(side="right")
-        self.slider_volume = VolumeSlider(volume, self.alterar_volume)
-        self.slider_visivel = False
-        self.slider_volume.pack(side="left", before=self.botao_volume)
-        self.slider_volume.pack_forget()
-        self.esconder_slider_id = None
-        for widget in (volume, self.botao_volume, self.slider_volume):
-            widget.bind("<Enter>", self.mostrar_slider_volume)
-            widget.bind("<Leave>", self.agendar_ocultar_slider_volume)
-
-        transportes = tk.Frame(controles, bg="#0f0f0f")
-        transportes.place(relx=0.5, rely=0.5, anchor="center")
-        botoes = tk.Frame(transportes, bg="#0f0f0f")
-        botoes.pack(anchor="center")
-        self.criar_botao(
-            botoes,
-            f"\u2212{self.PULO_SEGUNDOS}",
-            lambda: self.buscar(-self.PULO_SEGUNDOS),
-        ).pack(side="left", padx=8)
-        self.botao = self.criar_botao(botoes, "\u25b6", self.reproduzir, principal=True)
-        self.botao.pack(side="left", padx=8)
-        self.criar_botao(
-            botoes,
-            f"+{self.PULO_SEGUNDOS}",
-            lambda: self.buscar(self.PULO_SEGUNDOS),
-        ).pack(side="left", padx=8)
-
-    @staticmethod
-    def criar_botao(pai, texto, comando, principal=False):
-        return BotaoCircular(pai, texto, comando, principal=principal)
+    def closeEvent(self, evento):
+        self.reprodutor.stop()
+        super().closeEvent(evento)
 
     @staticmethod
     def formatar_tempo(segundos):
         segundos = max(0, int(segundos))
         return f"{segundos // 60:02d}:{segundos % 60:02d}"
 
-    def posicao_atual(self):
-        if (
-            self.reproduzindo
-            and not self.pausado
-            and self.inicio_reproducao is not None
-        ):
-            return min(
-                self.duracao, self.posicao + time.monotonic() - self.inicio_reproducao
-            )
-        return self.posicao
+    def atualizar_geracao(self, percentual, mensagem):
+        self.geracao_atualizada.emit(float(percentual), mensagem)
 
-    def tempo_na_posicao(self, x):
-        largura = max(1, self.trilha.winfo_width() - 16)
-        return max(0, min(self.duracao, (x - 8) / largura * self.duracao))
+    def _atualizar_geracao_ui(self, percentual, mensagem):
+        self.status_geracao.setText(mensagem)
+        self.barra_geracao.setValue(max(0, min(100, round(percentual))))
 
-    def tempo_para_clique(self, x):
-        tempo = self.tempo_na_posicao(x)
-        if not self.marcadores:
-            return tempo
-        marcador = min(self.marcadores, key=lambda item: abs(item["tempo"] - tempo))
-        if abs(marcador["tempo"] - tempo) <= 3:
-            return max(0, marcador["tempo"] - 1)
-        return tempo
+    def falha_geracao(self, mensagem):
+        self.falha_geracao_sinal.emit(mensagem)
 
-    def desenhar_trilha(self):
-        if not hasattr(self, "trilha"):
-            return
-        self.trilha.delete("all")
-        largura = self.trilha.winfo_width()
-        if largura <= 1:
-            return
-        y = 48
-        inicio, fim = 8, largura - 8
-        progresso = inicio + (fim - inicio) * self.posicao_atual() / max(
-            self.duracao, 1
+    def _falha_geracao_ui(self, mensagem):
+        self.status_geracao.setText(mensagem)
+        self.status_geracao.setStyleSheet("color:#ff6b6b")
+
+    def carregar_audio(
+        self, caminho_audio, marcadores=None, legendas=None, duracao_ms=None
+    ):
+        self.audio_carregado.emit(
+            caminho_audio, marcadores or [], legendas or [], duracao_ms or 0
         )
-        self.trilha.create_line(
-            inicio, y, fim, y, fill="#4a4a4a", width=4, capstyle="round"
-        )
-        self.trilha.create_line(
-            inicio, y, progresso, y, fill="#ff0033", width=4, capstyle="round"
-        )
+
+    def _carregar_audio_inicial(self, caminho_audio):
+        self.audio_carregado.emit(caminho_audio, self.marcadores, self.legendas, 0)
+
+    def _carregar_audio_ui(self, caminho_audio, marcadores, legendas, duracao_ms):
+        self.caminho_audio = caminho_audio
+        self.marcadores = sorted(marcadores, key=lambda item: item["tempo"])
+        self.legendas = sorted(legendas, key=lambda item: item["tempo"])
+        self.duracao = duracao_ms / 1000 if duracao_ms else 0
+        self.cores.clear()
         for marcador in self.marcadores:
-            x = inicio + (fim - inicio) * marcador["tempo"] / max(self.duracao, 1)
-            self.trilha.create_line(
-                x,
-                40,
-                x,
-                56,
-                fill=self.cores[marcador["personagem"]],
-                width=3,
-                tags=("marcador",),
-            )
-        self.trilha.create_oval(
-            progresso - 6, y - 6, progresso + 6, y + 6, fill="#ff0033", outline=""
-        )
-        if getattr(self, "x_mouse", None) is not None:
-            self.desenhar_tooltip_marcador(self.x_mouse)
-
-    def mostrar_tooltip_marcador(self, evento):
-        self.x_mouse = evento.x
-        self.desenhar_tooltip_marcador(evento.x)
-
-    def desenhar_tooltip_marcador(self, x_mouse):
-        if not self.marcadores:
-            return
-        largura = max(1, self.trilha.winfo_width() - 16)
-        marcador = min(
-            self.marcadores,
-            key=lambda item: abs(
-                8 + largura * item["tempo"] / max(self.duracao, 1) - x_mouse
-            ),
-        )
-        x_marcador = 8 + largura * marcador["tempo"] / max(self.duracao, 1)
-        if abs(x_marcador - x_mouse) > 9:
-            self.trilha.delete("tooltip_marcador")
-            return
-        texto = f'{marcador["personagem"]} · {self.formatar_tempo(marcador["tempo"])}'
-        if getattr(self, "tooltip_marcador", None) is not None:
-            self.trilha.delete(self.tooltip_marcador)
-        self.tooltip_marcador = self.trilha.create_text(
-            max(55, min(self.trilha.winfo_width() - 55, x_marcador)),
-            15,
-            text=texto,
-            fill="#ffffff",
-            font=("Arial", 10, "bold"),
-            anchor="center",
-            tags=("tooltip_marcador",),
-        )
-        caixa = self.trilha.bbox(self.tooltip_marcador)
-        if caixa:
-            fundo = self.trilha.create_rectangle(
-                caixa[0] - 9,
-                caixa[1] - 8,
-                caixa[2] + 9,
-                caixa[3] + 6,
-                fill="#303030",
-                outline="#555555",
-                width=1,
-                tags=("tooltip_marcador",),
-            )
-            self.trilha.tag_raise(self.tooltip_marcador, fundo)
-
-    def esconder_tooltip_marcador(self, _evento=None):
-        self.x_mouse = None
-        self.trilha.delete("tooltip_marcador")
-
-    def iniciar_arraste(self, evento):
-        if not self.audio_pronto:
-            return
-        self.arrastando = True
-        self.arraste_moveu = False
-        self.retomar_apos_arraste = self.reproduzindo and not self.pausado
-        if self.retomar_apos_arraste:
-            self.posicao = self.posicao_atual()
-            pygame.mixer.music.pause()
-            self.pausado = True
-            self.timer_generation += 1
-        self.posicao = self.tempo_para_clique(evento.x)
+            nome = marcador["personagem"]
+            if nome not in self.cores:
+                self.cores[nome] = self.CORES_PERSONAGENS[
+                    len(self.cores) % len(self.CORES_PERSONAGENS)
+                ]
+        self.reprodutor.setSource(QUrl.fromLocalFile(os.path.abspath(caminho_audio)))
+        self.audio_pronto = True
+        self.posicao = 0.0
+        self.painel_geracao.hide()
+        self.tempo_total.setText(self.formatar_tempo(self.duracao))
         self.atualizar_exibicao()
 
-    def mover_arraste(self, evento):
-        if self.arrastando and self.audio_pronto:
-            self.arraste_moveu = True
-            self.posicao = self.tempo_na_posicao(evento.x)
-            self.atualizar_exibicao()
+    def posicao_atual(self):
+        if self.reproduzindo and not self.pausado:
+            return min(self.duracao, self.reprodutor.position() / 1000)
+        return self.posicao
 
-    def finalizar_arraste(self, evento):
-        if not self.arrastando:
+    def reproduzir(self):
+        if not self.audio_pronto:
             return
-        self.posicao = (
-            self.tempo_na_posicao(evento.x)
-            if self.arraste_moveu
-            else self.tempo_para_clique(evento.x)
-        )
-        self.arrastando = False
-        if self.retomar_apos_arraste:
-            self.iniciar_audio()
-        elif self.reproduzindo:
+        if self.reprodutor.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.posicao = self.posicao_atual()
+            self.reprodutor.pause()
             self.pausado = True
-            self.botao.set_text("▶")
-        self.retomar_apos_arraste = False
-        if self.posicao >= self.duracao:
-            self.parar_no_fim()
+            self.botao.setText("▶")
         else:
-            self.atualizar_exibicao()
-
-    def alternar_mudo(self):
-        self.mutado = not self.mutado
-        if self.mutado:
-            atual = self.slider_volume.get() / 100
-            if atual > 0:
-                self.volume = atual
-            self.slider_volume.set(0)
-        else:
-            self.slider_volume.set(max(1, round(self.volume * 100)))
-        self.atualizar_volume_audio()
-
-    def mostrar_slider_volume(self, _evento=None):
-        if self.esconder_slider_id is not None:
-            self.janela.after_cancel(self.esconder_slider_id)
-            self.esconder_slider_id = None
-        if not self.slider_visivel:
-            self.slider_volume.pack(side="left", before=self.botao_volume)
-            self.slider_visivel = True
-
-    def agendar_ocultar_slider_volume(self, _evento=None):
-        if self.esconder_slider_id is not None:
-            self.janela.after_cancel(self.esconder_slider_id)
-        self.esconder_slider_id = self.janela.after(
-            250, self.ocultar_slider_volume_se_mouse_fora
-        )
-
-    def ocultar_slider_volume_se_mouse_fora(self):
-        self.esconder_slider_id = None
-        widget = self.janela.winfo_containing(
-            self.janela.winfo_pointerx(), self.janela.winfo_pointery()
-        )
-        if widget in (self.botao_volume, self.slider_volume):
-            return
-        self.slider_volume.pack_forget()
-        self.slider_visivel = False
-
-    def alterar_volume(self, valor):
-        valor = float(valor) / 100
-        if valor > 0:
-            self.volume = valor
-            self.mutado = False
-        else:
-            self.mutado = True
-        self.atualizar_volume_audio()
-
-    def atualizar_volume_audio(self):
-        pygame.mixer.music.set_volume(0 if self.mutado else self.volume)
-        self.botao_volume.config(text="\U0001f507" if self.mutado else "\U0001f50a")
+            if self.posicao >= self.duracao:
+                self.posicao = 0.0
+            self.reprodutor.setPosition(round(self.posicao * 1000))
+            self.reprodutor.play()
+            self.reproduzindo = True
+            self.pausado = False
+            self.botao.setText("▮▮")
 
     def buscar(self, delta):
         if self.audio_pronto:
@@ -601,197 +481,87 @@ class Player:
     def ir_para(self, destino):
         estava_reproduzindo = self.reproduzindo and not self.pausado
         self.posicao = max(0.0, min(self.duracao, float(destino)))
+        self.reprodutor.setPosition(round(self.posicao * 1000))
         if estava_reproduzindo:
-            self.iniciar_audio()
+            self.reprodutor.play()
         elif self.pausado:
-            pygame.mixer.music.stop()
             self.pausado = False
             self.reproduzindo = False
-            self.botao.set_text("▶")
+            self.botao.setText("▶")
         self.atualizar_exibicao()
         if self.posicao >= self.duracao:
-            self.parar_no_fim()
+            self._parar_no_fim()
 
-    def iniciar_audio(self):
-        pygame.mixer.music.stop()
-        if self.posicao >= self.duracao:
-            self.posicao = 0.0
-        pygame.mixer.music.play(start=self.posicao)
-        self.inicio_reproducao = time.monotonic()
-        self.reproduzindo = True
-        self.pausado = False
-        self.botao.set_text("▮▮")
-        self.agendar_progresso()
-
-    def reproduzir(self):
-        if not self.audio_pronto:
-            return
-        if not self.reproduzindo:
-            if self.posicao >= self.duracao:
-                self.posicao = 0.0
-            self.iniciar_audio()
-        elif not self.pausado:
-            self.posicao = self.posicao_atual()
-            pygame.mixer.music.pause()
-            self.pausado = True
-            self.timer_generation += 1
-            self.botao.set_text("▶")
-            self.atualizar_exibicao()
+    def alternar_mudo(self):
+        self.mutado = not self.mutado
+        if self.mutado:
+            self.slider_volume.setValue(0)
         else:
-            pygame.mixer.music.unpause()
-            self.inicio_reproducao = time.monotonic()
-            self.pausado = False
-            self.botao.set_text("▮▮")
-            self.agendar_progresso()
+            self.slider_volume.setValue(max(1, round(self.volume * 100)))
+        self._atualizar_volume()
 
-    def agendar_progresso(self):
-        self.timer_generation += 1
-        generation = self.timer_generation
-        self.janela.after(100, lambda: self.atualizar_progresso(generation))
+    def alterar_volume(self, valor):
+        valor = float(valor) / 100
+        if valor > 0:
+            self.volume = valor
+            self.mutado = False
+        else:
+            self.mutado = True
+        self._atualizar_volume()
 
-    def atalho_espaco(self, _evento):
-        self.reproduzir()
-        return "break"
+    def _atualizar_volume(self):
+        self.audio_saida.setVolume(0 if self.mutado else self.volume)
+        self.botao_volume.setText("🔇" if self.mutado else "🔊")
 
     def atualizar_exibicao(self):
         atual = self.posicao_atual()
-        self.tempo_atual.set(self.formatar_tempo(atual))
-        self.avatar.definir_falando(
+        self.tempo_atual.setText(self.formatar_tempo(atual))
+        self.cena.avatar.definir_falando(
             any(
                 marcador["personagem"].casefold() == "casey"
                 and marcador["tempo"] <= atual < marcador.get("fim", marcador["tempo"])
                 for marcador in self.marcadores
             )
         )
-        self.painel_legenda.delete("all")
-        if self.legendas:
-            indice_atual = next(
-                (
-                    indice
-                    for indice, legenda in enumerate(self.legendas)
-                    if legenda["tempo"] <= atual < legenda["fim"]
-                ),
-                None,
-            )
-            if indice_atual is None:
-                indice_atual = next(
-                    (
-                        indice
-                        for indice, legenda in enumerate(self.legendas)
-                        if legenda["tempo"] > atual
-                    ),
-                    None,
-                )
-                progresso = 0.0
-                if indice_atual == 0:
-                    indice_atual = None
-            else:
-                legenda_atual = self.legendas[indice_atual]
-                progresso = (atual - legenda_atual["tempo"]) / max(
-                    0.001, legenda_atual["fim"] - legenda_atual["tempo"]
-                )
+        self.painel_legenda.atualizar(atual, self.legendas)
+        self.trilha.atualizar(atual, self.duracao, self.marcadores, self.cores)
 
-            if indice_atual is not None:
-                centro_y = self.painel_legenda.winfo_height() / 2
-                largura_painel = max(1, self.painel_legenda.winfo_width())
-                largura_texto = max(1, largura_painel - self.MARGEM_LEGENDA)
-                altura_janela = max(1, self.janela.winfo_height())
-                tamanho_fonte = max(
-                    self.FONTE_MINIMA,
-                    min(
-                        self.FONTE_MAXIMA,
-                        round(altura_janela * self.FATOR_FONTE_JANELA),
-                    ),
-                )
-                fonte_legenda = ("Arial", tamanho_fonte, "bold")
-                alturas = []
-                for legenda in self.legendas:
-                    chave_altura = (legenda["texto"], largura_texto, tamanho_fonte)
-                    if chave_altura not in self.cache_alturas_legendas:
-                        item = self.painel_legenda.create_text(
-                            -10_000,
-                            -10_000,
-                            text=legenda["texto"],
-                            font=fonte_legenda,
-                            width=largura_texto,
-                            justify="center",
-                        )
-                        caixa = self.painel_legenda.bbox(item)
-                        altura = max(34, caixa[3] - caixa[1] + 12) if caixa else 34
-                        self.cache_alturas_legendas[chave_altura] = altura
-                        self.painel_legenda.delete(item)
-                    alturas.append(self.cache_alturas_legendas[chave_altura])
+    def _posicao_mudou(self, posicao):
+        self.posicao = posicao / 1000
+        self.atualizar_exibicao()
 
-                posicoes = {indice_atual: centro_y}
-                for indice in range(indice_atual - 1, -1, -1):
-                    espaco = (alturas[indice] + alturas[indice + 1]) / 2
-                    posicoes[indice] = posicoes[indice + 1] - espaco
-                for indice in range(indice_atual + 1, len(alturas)):
-                    espaco = (alturas[indice - 1] + alturas[indice]) / 2
-                    posicoes[indice] = posicoes[indice - 1] + espaco
+    def _estado_mudou(self, estado):
+        if estado == QMediaPlayer.PlaybackState.PlayingState:
+            self.reproduzindo = True
+            self.pausado = False
+            self.botao.setText("▮▮")
+        elif estado == QMediaPlayer.PlaybackState.PausedState:
+            self.pausado = True
+            self.botao.setText("▶")
 
-                if indice_atual < len(alturas) - 1:
-                    deslocamento = (
-                        alturas[indice_atual] + alturas[indice_atual + 1]
-                    ) / 2
-                elif indice_atual > 0:
-                    deslocamento = (
-                        alturas[indice_atual - 1] + alturas[indice_atual]
-                    ) / 2
-                else:
-                    deslocamento = alturas[indice_atual]
+    def _estado_midia_mudou(self, estado):
+        if estado == QMediaPlayer.MediaStatus.EndOfMedia:
+            self._parar_no_fim()
 
-                print(
-                    "[LEGENDA]",
-                    f"janela={self.janela.winfo_width()}x{altura_janela}",
-                    f"painel={largura_painel}x" f"{self.painel_legenda.winfo_height()}",
-                    f"fonte={tamanho_fonte}",
-                    f"area_texto={largura_texto}",
-                    f"indice={indice_atual}/{len(self.legendas) - 1}",
-                    f"progresso={progresso:.3f}",
-                    f"centro_y={centro_y:.1f}",
-                    f"deslocamento={deslocamento:.1f}",
-                    f"altura_itens={min(alturas)}-{max(alturas)}",
-                )
+    def _atualizar_progresso(self):
+        if self.reproduzindo and not self.pausado:
+            self.atualizar_exibicao()
 
-                for indice, legenda in enumerate(self.legendas):
-                    y = posicoes[indice] - progresso * deslocamento
-                    distancia = (y - centro_y) / max(34, alturas[indice])
-                    if abs(distancia) > 2.1:
-                        continue
-                    intensidade = max(55, 255 - round(abs(distancia) * 105))
-                    cor = f"#{intensidade:02x}{intensidade:02x}{intensidade:02x}"
-                    self.painel_legenda.create_text(
-                        largura_painel / 2,
-                        y,
-                        text=legenda["texto"],
-                        fill=cor,
-                        font=fonte_legenda,
-                        width=largura_texto,
-                        justify="center",
-                        anchor="center",
-                    )
-        self.desenhar_trilha()
-
-    def parar_no_fim(self):
-        pygame.mixer.music.stop()
+    def _parar_no_fim(self):
+        self.reprodutor.stop()
         self.posicao = self.duracao
         self.reproduzindo = False
         self.pausado = False
-        self.botao.set_text("▶")
+        self.botao.setText("▶")
         self.atualizar_exibicao()
 
-    def atualizar_progresso(self, generation):
-        if generation != self.timer_generation or not self.reproduzindo or self.pausado:
-            return
-        atual = self.posicao_atual()
-        if not pygame.mixer.music.get_busy() or atual >= self.duracao:
-            self.parar_no_fim()
-            return
-        self.atualizar_exibicao()
-        self.janela.after(100, lambda: self.atualizar_progresso(generation))
 
-    def fechar(self):
-        pygame.mixer.music.stop()
-        pygame.mixer.quit()
-        self.janela.destroy()
+def main():
+    app = QApplication.instance() or QApplication([])
+    player = Player()
+    player.show()
+    app.exec()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,37 +1,36 @@
 from pathlib import Path
 import random
-import tkinter as tk
-from fractions import Fraction
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QWidget
 
 
-class Avatar2D(tk.Canvas):
-    ESCALA = 1
-    ESCALA_MAXIMA = 10.0
-    # Ajuste cada peça em relação à escala aplicada ao corpo.
+class Avatar2D(QWidget):
     ESCALAS_RELATIVAS = {
         "olhos": 0.54,
         "boca_aberta": 2.1,
         "boca_fechada": 2.9,
         "cabelo": 3.1256,
     }
-    # Coordenadas proporcionais ao PNG upper.png, com origem no canto superior.
     POSICOES = {
         "olhos": (0.50, 0.266),
         "boca_aberta": (0.497, 0.39),
         "boca_fechada": (0.497, 0.4),
     }
 
-    def __init__(self, pai, diretorio=None, fundo="#0f0f0f"):
-        super().__init__(pai, bg=fundo, highlightthickness=0)
+    def __init__(self, pai=None, diretorio=None, fundo="#0f0f0f", alinhamento="centro"):
+        super().__init__(pai)
+        self.alinhamento = alinhamento
         raiz = (
             Path(diretorio)
             if diretorio
             else Path(__file__).resolve().parent / "personagens" / "Casey" / "corpo"
         )
-        self.imagens = {
+        self.setStyleSheet(f"background-color: {fundo};")
+        self._pixmaps = {
             nome: self._aplicar_escala(
-                tk.PhotoImage(file=str(raiz / arquivo)),
-                self._tamanho_relativo(nome),
+                QPixmap(str(raiz / arquivo)), self._escala_relativa(nome)
             )
             for nome, arquivo in {
                 "corpo": "upper.png",
@@ -43,15 +42,11 @@ class Avatar2D(tk.Canvas):
             }.items()
         }
         self._olhos_fechados = False
-        self._boca_aberta = False
         self._falando = False
-        self._itens = {}
-        self.bind("<Configure>", self._desenhar)
-        self.after(900, self._piscar)
-
-    def _tamanho_relativo(self, nome):
-        """Retorna o tamanho da peça em relação ao tamanho global do avatar."""
-        return self.ESCALA * self._escala_relativa(nome)
+        self._boca_aberta = False
+        self._timer_piscar = QTimer(self)
+        self._timer_piscar.timeout.connect(self._piscar)
+        self._timer_piscar.start(random.randint(2200, 4800))
 
     def _escala_relativa(self, nome):
         for prefixo, escala in self.ESCALAS_RELATIVAS.items():
@@ -61,20 +56,17 @@ class Avatar2D(tk.Canvas):
 
     @staticmethod
     def _aplicar_escala(imagem, escala):
-        escala = float(escala)
         if escala <= 0:
             raise ValueError("ESCALA deve ser maior que zero")
-
-        escala = min(escala, Avatar2D.ESCALA_MAXIMA)
-        if escala < 1:
-            fator = max(1, round(1 / escala))
-            return imagem if fator == 1 else imagem.subsample(fator, fator)
-
-        razao = Fraction(str(escala)).limit_denominator(100)
-        if razao.numerator == razao.denominator:
+        if escala == 1:
             return imagem
-        return imagem.zoom(razao.numerator, razao.numerator).subsample(
-            razao.denominator, razao.denominator
+        largura = max(1, round(imagem.width() * escala))
+        altura = max(1, round(imagem.height() * escala))
+        return imagem.scaled(
+            largura,
+            altura,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
         )
 
     def definir_falando(self, falando):
@@ -82,66 +74,78 @@ class Avatar2D(tk.Canvas):
         if falando != self._falando:
             self._falando = falando
             self._boca_aberta = falando
-            self._desenhar()
+            self.update()
 
     def _piscar(self):
-        if not self.winfo_exists():
-            return
         self._olhos_fechados = True
-        self._desenhar()
-        self.after(150, self._abrir_olhos)
-        self.after(random.randint(2200, 4800), self._piscar)
+        self.update()
+        QTimer.singleShot(150, self._abrir_olhos)
+        self._timer_piscar.start(random.randint(2200, 4800))
 
     def _abrir_olhos(self):
-        if self.winfo_exists():
-            self._olhos_fechados = False
-            self._desenhar()
+        self._olhos_fechados = False
+        self.update()
 
-    def _desenhar(self, _evento=None):
-        largura, altura = self.winfo_width(), self.winfo_height()
-        if largura < 2 or altura < 2:
+    def paintEvent(self, evento):
+        from PySide6.QtGui import QPainter
+
+        if self.width() < 2 or self.height() < 2:
             return
-        corpo = self.imagens["corpo"]
-        escala = min(largura / corpo.width(), altura / corpo.height(), 1.0)
-        fator = max(1, int(1 / escala + 0.999))
-        corpo_exibido = corpo if fator == 1 else corpo.subsample(fator, fator)
-        x = (largura - corpo_exibido.width()) // 2
-        y = altura - corpo_exibido.height()
-        self.delete("all")
-        self._itens.clear()
-        self._itens["corpo"] = self.create_image(x, y, image=corpo_exibido, anchor="nw")
-        self._corpo_exibido = corpo_exibido
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
 
-        # Os arquivos de olhos têm uma tela larga própria; centralizá-la sobre o rosto.
-        olhos = self.imagens[
+        corpo = self._pixmaps["corpo"]
+        escala = min(self.width() / corpo.width(), self.height() / corpo.height(), 1.0)
+        corpo_exibido = corpo.scaled(
+            max(1, round(corpo.width() * escala)),
+            max(1, round(corpo.height() * escala)),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        if self.alinhamento == "esquerda":
+            x = 0
+        else:
+            x = (self.width() - corpo_exibido.width()) // 2
+        y = self.height() - corpo_exibido.height()
+        painter.drawPixmap(x, y, corpo_exibido)
+
+        olhos = self._pixmaps[
             "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
         ]
+        boca = self._pixmaps["boca_aberta" if self._boca_aberta else "boca_fechada"]
+        cabelo = self._pixmaps["cabelo"]
+        olhos_exibidos = olhos.scaled(
+            max(1, round(olhos.width() * escala)),
+            max(1, round(olhos.height() * escala)),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        boca_exibida = boca.scaled(
+            max(1, round(boca.width() * escala)),
+            max(1, round(boca.height() * escala)),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        cabelo_exibido = cabelo.scaled(
+            max(1, round(cabelo.width() * escala)),
+            max(1, round(cabelo.height() * escala)),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
         nome_boca = "boca_aberta" if self._boca_aberta else "boca_fechada"
-        boca = self.imagens[nome_boca]
-        cabelo = self.imagens["cabelo"]
-        reducao = max(1, fator)
-        olhos_exibidos = olhos if reducao == 1 else olhos.subsample(reducao, reducao)
-        boca_exibida = boca if reducao == 1 else boca.subsample(reducao, reducao)
-        cabelo_exibido = cabelo if reducao == 1 else cabelo.subsample(reducao, reducao)
         centro_x_olhos = x + corpo_exibido.width() * self.POSICOES["olhos"][0]
-        self._itens["olhos"] = self.create_image(
-            centro_x_olhos,
-            y + int(corpo_exibido.height() * self.POSICOES["olhos"][1]),
-            image=olhos_exibidos,
-            anchor="n",
+        painter.drawPixmap(
+            round(centro_x_olhos - olhos_exibidos.width() / 2),
+            y + round(corpo_exibido.height() * self.POSICOES["olhos"][1]),
+            olhos_exibidos,
         )
-        self._itens["boca"] = self.create_image(
-            x + corpo_exibido.width() * self.POSICOES[nome_boca][0],
-            y + int(corpo_exibido.height() * self.POSICOES[nome_boca][1]),
-            image=boca_exibida,
-            anchor="n",
+        painter.drawPixmap(
+            round(
+                x
+                + corpo_exibido.width() * self.POSICOES[nome_boca][0]
+                - boca_exibida.width() / 2
+            ),
+            y + round(corpo_exibido.height() * self.POSICOES[nome_boca][1]),
+            boca_exibida,
         )
-        self._itens["cabelo"] = self.create_image(
-            x,
-            y,
-            image=cabelo_exibido,
-            anchor="nw",
-        )
-        self._olhos_exibidos = olhos_exibidos
-        self._boca_exibida = boca_exibida
-        self._cabelo_exibido = cabelo_exibido
+        painter.drawPixmap(x, y, cabelo_exibido)
