@@ -200,7 +200,7 @@ class Player(QWidget):
         "#006eff",
         "#ff8800",
     ]
-    LEGENDA_FATOR_VERTICAL = 0.78
+    LEGENDA_FATOR_VERTICAL = 1
     LEGENDA_FATOR_ALTURA = 0.12
     LEGENDA_ALTURA_MINIMA = 10
     LEGENDA_ALTURA_MAXIMA = 72
@@ -236,6 +236,7 @@ class Player(QWidget):
         self.setWindowTitle("Player")
         self.resize(960, 600)
         self.setMinimumSize(680, 470)
+        self._estado_maximizado_antes_tela_cheia = False
         self.setStyleSheet("background-color: #0f0f0f; color: #f1f1f1;")
         caminho_icone = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "player.ico"
@@ -288,7 +289,7 @@ class Player(QWidget):
 
         rodape = QWidget(self)
         self.rodape = rodape
-        rodape.setStyleSheet("background-color: #0f0f0f;")
+        rodape.setStyleSheet("background-color: rgba(15, 15, 15, 220);")
         layout_rodape = QVBoxLayout(rodape)
         layout_rodape.setContentsMargins(20, 0, 20, 10)
         self.painel_legenda = Legenda(rodape)
@@ -322,6 +323,9 @@ class Player(QWidget):
         controles_centro.addWidget(self.botao_avancar)
         controles.addLayout(controles_centro, 0, 1)
 
+        self.botao_tela_cheia = self._botao("⛶", self.alternar_tela_cheia)
+        controles.addWidget(self.botao_tela_cheia, 0, 0, Qt.AlignmentFlag.AlignLeft)
+
         self.slider_volume = QSlider(Qt.Orientation.Horizontal)
         self.slider_volume.setRange(0, 100)
         self.slider_volume.setValue(100)
@@ -345,8 +349,63 @@ class Player(QWidget):
         )
         controles.addWidget(self.controle_volume, 0, 2, Qt.AlignmentFlag.AlignRight)
         layout_rodape.addLayout(controles)
-        raiz.addWidget(rodape)
+        rodape.hide()
+        rodape.raise_()
+        self.setMouseTracking(True)
+        QApplication.instance().installEventFilter(self)
         QTimer.singleShot(0, self._posicionar_legenda)
+
+    def focusInEvent(self, evento):
+        super().focusInEvent(evento)
+
+    def _mostrar_controles(self):
+        if hasattr(self, "rodape"):
+            rodape = self.rodape
+            self._posicionar_rodape()
+            rodape.show()
+            rodape.raise_()
+
+    def _ocultar_controles(self):
+        if hasattr(self, "rodape"):
+            self.rodape.hide()
+
+    def enterEvent(self, evento):
+        super().enterEvent(evento)
+
+    def leaveEvent(self, evento):
+        self._ocultar_controles()
+        super().leaveEvent(evento)
+
+    def eventFilter(self, observado, evento):
+        if (
+            evento.type() == QEvent.Type.KeyPress
+            and (observado is self or self.isAncestorOf(observado))
+            and self._processar_tecla(evento)
+        ):
+            return True
+
+        if evento.type() == QEvent.Type.MouseMove:
+            posicao = evento.globalPosition().toPoint()
+            posicao_local = self.mapFromGlobal(posicao)
+            altura_controles = max(120, self.rodape.sizeHint().height())
+            na_faixa_inferior = (
+                self.rect().contains(posicao_local)
+                and posicao_local.y() >= self.height() - altura_controles
+            )
+            if na_faixa_inferior:
+                self._mostrar_controles()
+            else:
+                self._ocultar_controles()
+
+        if (
+            evento.type() == QEvent.Type.MouseButtonPress
+            and hasattr(self, "rodape")
+            and self.rodape.isVisible()
+        ):
+            posicao = evento.globalPosition().toPoint()
+            if not self.rodape.geometry().contains(self.mapFromGlobal(posicao)):
+                self._ocultar_controles()
+        return super().eventFilter(observado, evento)
 
     def _posicionar_legenda(self):
         margem = 20
@@ -371,6 +430,12 @@ class Player(QWidget):
         super().resizeEvent(evento)
         if hasattr(self, "painel_legenda"):
             self._posicionar_legenda()
+        if hasattr(self, "rodape"):
+            self._posicionar_rodape()
+
+    def _posicionar_rodape(self):
+        altura = self.rodape.sizeHint().height()
+        self.rodape.setGeometry(0, self.height() - altura, self.width(), altura)
 
     def _botao(self, texto, comando, principal=False):
         botao = QPushButton(texto)
@@ -388,19 +453,43 @@ class Player(QWidget):
         botao.clicked.connect(comando)
         return botao
 
-    def keyPressEvent(self, evento):
+    def _processar_tecla(self, evento):
         if evento.key() == Qt.Key.Key_Space:
             self.reproduzir()
+            return True
+        elif evento.key() == Qt.Key.Key_Escape and self.isFullScreen():
+            self.alternar_tela_cheia()
+            return True
+        elif evento.key() == Qt.Key.Key_F11:
+            self.alternar_tela_cheia()
+            return True
         elif evento.key() == Qt.Key.Key_Left:
             self.buscar(
                 -15 if evento.modifiers() & Qt.KeyboardModifier.ShiftModifier else -3
             )
+            return True
         elif evento.key() == Qt.Key.Key_Right:
             self.buscar(
                 15 if evento.modifiers() & Qt.KeyboardModifier.ShiftModifier else 3
             )
-        else:
+            return True
+        return False
+
+    def keyPressEvent(self, evento):
+        if not self._processar_tecla(evento):
             super().keyPressEvent(evento)
+
+    def alternar_tela_cheia(self):
+        if self.isFullScreen():
+            if self._estado_maximizado_antes_tela_cheia:
+                self.showMaximized()
+            else:
+                self.showNormal()
+            self.botao_tela_cheia.setText("⛶")
+        else:
+            self._estado_maximizado_antes_tela_cheia = self.isMaximized()
+            self.showFullScreen()
+            self.botao_tela_cheia.setText("▣")
 
     def closeEvent(self, evento):
         self.reprodutor.stop()
@@ -538,7 +627,8 @@ class Player(QWidget):
                     intensidade = envelope[indice]
                 if not marcador.get("visemas") and marcador.get("texto"):
                     marcador["visemas"] = sequencia_visemas(
-                        marcador["texto"], round((marcador["fim"] - marcador["tempo"]) * 1000)
+                        marcador["texto"],
+                        round((marcador["fim"] - marcador["tempo"]) * 1000),
                     )
                 visema = visema_no_tempo(marcador, atual)
                 if intensidade < self.LIMIAR_INTENSIDADE_VISEMA:

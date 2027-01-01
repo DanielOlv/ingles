@@ -640,5 +640,9 @@ def executar_geracao(player):
 if __name__ == "__main__":
     app = QApplication.instance() or QApplication([])
     player = Player(gerador=executar_geracao)
-    player.show()
+    tela_principal = app.primaryScreen()
+    player.setScreen(tela_principal)
+    area = tela_principal.availableGeometry()
+    player.move(area.center() - player.rect().center())
+    player.showMaximized()
     app.exec()
