@@ -42,11 +42,7 @@ class Avatar2D(QWidget):
             }.items()
         }
         self._olhos_fechados = False
-        self._falando = False
         self._boca_aberta = False
-        self._timer_boca = QTimer(self)
-        self._timer_boca.setSingleShot(True)
-        self._timer_boca.timeout.connect(self._animar_boca)
         self._timer_piscar = QTimer(self)
         self._timer_piscar.timeout.connect(self._piscar)
         self._timer_piscar.start(random.randint(2200, 4800))
@@ -72,33 +68,12 @@ class Avatar2D(QWidget):
             Qt.TransformationMode.SmoothTransformation,
         )
 
-    def definir_falando(self, falando):
-        falando = bool(falando)
-        if falando != self._falando:
-            self._falando = falando
-            if falando:
-                # Começa fechada e varia os tempos de abertura para evitar um
-                # padrão mecânico durante falas longas.
-                self._boca_aberta = False
-                self._timer_boca.start(random.randint(45, 110))
-            else:
-                self._timer_boca.stop()
-                self._boca_aberta = False
+    def definir_intensidade_fala(self, intensidade):
+        # O envelope RMS sincronizado com o áudio determina o estado da boca.
+        boca_aberta = float(intensidade) >= 0.16
+        if boca_aberta != self._boca_aberta:
+            self._boca_aberta = boca_aberta
             self.update()
-
-    def _animar_boca(self):
-        if not self._falando:
-            return
-        self._boca_aberta = not self._boca_aberta
-        self.update()
-        if self._boca_aberta:
-            intervalo = random.randint(75, 190)
-        else:
-            # Pequenas pausas variáveis simulam a articulação entre sílabas.
-            intervalo = random.randint(90, 250)
-            if random.random() < 0.16:
-                intervalo += random.randint(100, 220)
-        self._timer_boca.start(intervalo)
 
     def _piscar(self):
         self._olhos_fechados = True

@@ -251,7 +251,7 @@ class Player(QWidget):
         self._criar_interface()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._atualizar_progresso)
-        self._timer.start(100)
+        self._timer.start(40)
 
         if caminho_audio:
             self._carregar_audio_inicial(caminho_audio)
@@ -517,12 +517,24 @@ class Player(QWidget):
     def atualizar_exibicao(self):
         atual = self.posicao_atual()
         self.tempo_atual.setText(self.formatar_tempo(atual))
-        falando = self.reproduzindo and not self.pausado and any(
-            marcador["personagem"].casefold() == "casey"
-            and marcador["tempo"] <= atual < marcador.get("fim", marcador["tempo"])
-            for marcador in self.marcadores
-        )
-        self.cena.avatar.definir_falando(falando)
+        intensidade = 0.0
+        if self.reproduzindo and not self.pausado:
+            marcador = next(
+                (
+                    item
+                    for item in reversed(self.marcadores)
+                    if item["personagem"].casefold() == "casey"
+                    and item["tempo"] <= atual < item.get("fim", item["tempo"])
+                ),
+                None,
+            )
+            if marcador:
+                envelope = marcador.get("intensidade", [])
+                intervalo_ms = marcador.get("intervalo_intensidade_ms", 40)
+                indice = int((atual - marcador["tempo"]) * 1000 / intervalo_ms)
+                if 0 <= indice < len(envelope):
+                    intensidade = envelope[indice]
+        self.cena.avatar.definir_intensidade_fala(intensidade)
         self.painel_legenda.atualizar(atual, self.legendas)
         self.trilha.atualizar(atual, self.duracao, self.marcadores, self.cores)
 

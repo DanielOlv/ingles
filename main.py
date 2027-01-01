@@ -274,6 +274,27 @@ def caminho_audio_fala(numero, personagem, texto):
     return os.path.join(CAMINHO, "audios", "falas", nome)
 
 
+INTERVALO_INTENSIDADE_MS = 40
+
+
+def analisar_intensidade(audio, intervalo_ms=INTERVALO_INTENSIDADE_MS):
+    """Retorna o envelope RMS da fala em níveis normalizados entre 0 e 1."""
+    niveis_dbfs = []
+    for inicio in range(0, len(audio), intervalo_ms):
+        trecho = audio[inicio : inicio + intervalo_ms]
+        niveis_dbfs.append(trecho.dBFS)
+    niveis_voz = [nivel for nivel in niveis_dbfs if nivel != float("-inf")]
+    if not niveis_voz:
+        return [0.0] * len(niveis_dbfs)
+    pico_dbfs = max(niveis_voz)
+    return [
+        0.0
+        if nivel == float("-inf")
+        else max(0.0, min(1.0, (nivel - pico_dbfs + 32) / 32))
+        for nivel in niveis_dbfs
+    ]
+
+
 def carregar_marcadores_dialogo():
     """Reconstrói os pontos de entrada das falas a partir dos áudios já salvos."""
     caminho_dialogo = os.path.join(CAMINHO, "dialogo_en.txt")
@@ -303,12 +324,16 @@ def carregar_marcadores_dialogo():
             return []
         if personagem_anterior is not None:
             cursor += 300 if personagem == personagem_anterior else 700
-        marcadores.append({"tempo": cursor / 1000, "personagem": personagem})
-        marcadores[-1]["fim"] = (
-            cursor + len(AudioSegment.from_mp3(caminho_fala))
-        ) / 1000
+        audio_fala = AudioSegment.from_mp3(caminho_fala)
+        marcadores.append({
+            "tempo": cursor / 1000,
+            "fim": (cursor + len(audio_fala)) / 1000,
+            "personagem": personagem,
+            "intensidade": analisar_intensidade(audio_fala),
+            "intervalo_intensidade_ms": INTERVALO_INTENSIDADE_MS,
+        })
         marcadores[-1]["texto"] = texto
-        cursor += len(AudioSegment.from_mp3(caminho_fala))
+        cursor += len(audio_fala)
         personagem_anterior = personagem
     return marcadores
 
@@ -539,6 +564,8 @@ async def main(player):
                 "fim": len(conversa) / 1000,
                 "personagem": personagem,
                 "texto": texto,
+                "intensidade": analisar_intensidade(audio),
+                "intervalo_intensidade_ms": INTERVALO_INTENSIDADE_MS,
             }
         )
         if personagem == "Narrador":
