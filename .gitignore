@@ -1,0 +1,6 @@
+.vscode/
+__pycache__/
+ambientes/
+dialogos/
+personagens/
+*.ico
