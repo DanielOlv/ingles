@@ -464,6 +464,7 @@ class Player(QWidget):
             self.posicao = self.posicao_atual()
             self.reprodutor.pause()
             self.pausado = True
+            self.atualizar_exibicao()
             self.botao.setText("▶")
         else:
             if self.posicao >= self.duracao:
@@ -516,13 +517,12 @@ class Player(QWidget):
     def atualizar_exibicao(self):
         atual = self.posicao_atual()
         self.tempo_atual.setText(self.formatar_tempo(atual))
-        self.cena.avatar.definir_falando(
-            any(
-                marcador["personagem"].casefold() == "casey"
-                and marcador["tempo"] <= atual < marcador.get("fim", marcador["tempo"])
-                for marcador in self.marcadores
-            )
+        falando = self.reproduzindo and not self.pausado and any(
+            marcador["personagem"].casefold() == "casey"
+            and marcador["tempo"] <= atual < marcador.get("fim", marcador["tempo"])
+            for marcador in self.marcadores
         )
+        self.cena.avatar.definir_falando(falando)
         self.painel_legenda.atualizar(atual, self.legendas)
         self.trilha.atualizar(atual, self.duracao, self.marcadores, self.cores)
 
@@ -537,6 +537,7 @@ class Player(QWidget):
             self.botao.setText("▮▮")
         elif estado == QMediaPlayer.PlaybackState.PausedState:
             self.pausado = True
+            self.atualizar_exibicao()
             self.botao.setText("▶")
 
     def _estado_midia_mudou(self, estado):
