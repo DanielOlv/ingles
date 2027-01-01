@@ -2,6 +2,7 @@
 __pycache__/
 ambientes/
 dialogos/
+desgn/
 personagens/
 *.ico
 teste_avatar.py
