@@ -191,6 +191,7 @@ class ControleVolume(QWidget):
 
 class Player(QWidget):
     PULO_SEGUNDOS = 3
+    LIMIAR_INTENSIDADE_VISEMA = 0.12
     CORES_PERSONAGENS = [
         "#ff5252",
         "#1dd326",
@@ -539,7 +540,10 @@ class Player(QWidget):
                     marcador["visemas"] = sequencia_visemas(
                         marcador["texto"], round((marcador["fim"] - marcador["tempo"]) * 1000)
                     )
-                self.cena.avatar.definir_visema(visema_no_tempo(marcador, atual))
+                visema = visema_no_tempo(marcador, atual)
+                if intensidade < self.LIMIAR_INTENSIDADE_VISEMA:
+                    visema = "repouso"
+                self.cena.avatar.definir_visema(visema)
             else:
                 self.cena.avatar.definir_visema("repouso")
         else:
