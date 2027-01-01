@@ -201,7 +201,7 @@ class Player(QWidget):
         "#ff8800",
     ]
     LEGENDA_FATOR_VERTICAL = 1
-    LEGENDA_FATOR_ALTURA = 0.12
+    LEGENDA_FATOR_ALTURA = 0.09
     LEGENDA_ALTURA_MINIMA = 10
     LEGENDA_ALTURA_MAXIMA = 72
 
@@ -274,8 +274,11 @@ class Player(QWidget):
 
         self.painel_geracao = QWidget(self)
         layout_geracao = QVBoxLayout(self.painel_geracao)
+        layout_geracao.setContentsMargins(24, 18, 24, 18)
+        layout_geracao.setSpacing(12)
         self.status_geracao = QLabel("Aguardando geração...")
-        self.status_geracao.setStyleSheet("color: #aaaaaa;")
+        self.status_geracao.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_geracao.setStyleSheet("color: #eeeeee;")
         self.barra_geracao = QProgressBar()
         self.barra_geracao.setRange(0, 100)
         self.barra_geracao.setTextVisible(False)
@@ -285,7 +288,11 @@ class Player(QWidget):
         layout_geracao.addWidget(self.status_geracao)
         layout_geracao.addWidget(self.barra_geracao)
         self.painel_geracao.setFixedWidth(460)
-        raiz.addWidget(self.painel_geracao, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.painel_geracao.setStyleSheet(
+            "QWidget {background-color: rgba(15, 15, 15, 235);"
+            "border: 1px solid #3a3a3a; border-radius: 10px;}"
+        )
+        self.painel_geracao.raise_()
 
         rodape = QWidget(self)
         self.rodape = rodape
@@ -428,6 +435,17 @@ class Player(QWidget):
 
     def resizeEvent(self, evento):
         super().resizeEvent(evento)
+        if hasattr(self, "painel_geracao"):
+            largura = min(460, max(280, self.width() - 40))
+            altura = self.painel_geracao.sizeHint().height()
+            self.painel_geracao.setFixedWidth(largura)
+            self.painel_geracao.setGeometry(
+                (self.width() - largura) // 2,
+                (self.height() - altura) // 2,
+                largura,
+                altura,
+            )
+            self.painel_geracao.raise_()
         if hasattr(self, "painel_legenda"):
             self._posicionar_legenda()
         if hasattr(self, "rodape"):

@@ -8,6 +8,7 @@ class Legenda(QWidget):
     FONTE_MINIMA = 1
     FONTE_MAXIMA = 24
     FATOR_FONTE_JANELA = 0.022
+    ATRASO_EXIBICAO_SEGUNDOS = 0
 
     def __init__(self, pai=None, fundo="#0f0f0f"):
         super().__init__(pai)
@@ -17,7 +18,7 @@ class Legenda(QWidget):
         self._cache = {}
 
     def atualizar(self, tempo, legendas):
-        self.tempo = tempo
+        self.tempo = max(0.0, tempo - self.ATRASO_EXIBICAO_SEGUNDOS)
         self.legendas = legendas
         self.update()
 
@@ -65,6 +66,7 @@ class Legenda(QWidget):
         fonte = QFont("Arial", tamanho_fonte, QFont.Weight.Bold)
         painter.setFont(fonte)
         alturas = []
+        altura_caixa = tamanho_fonte * 4
         for legenda in self.legendas:
             chave = (legenda["texto"], largura_texto, tamanho_fonte)
             if chave not in self._cache:
@@ -73,11 +75,12 @@ class Legenda(QWidget):
                     Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
                     legenda["texto"],
                 )
-                self._cache[chave] = max(34, rect.height() + 12)
+                self._cache[chave] = max(altura_caixa, rect.height())
             alturas.append(self._cache[chave])
 
         centro_y = self.height() / 2
-        posicoes = {atual: centro_y}
+        ponto_inicial_y = self.height() - tamanho_fonte / 2
+        posicoes = {atual: ponto_inicial_y}
         for indice in range(atual - 1, -1, -1):
             posicoes[indice] = (
                 posicoes[indice + 1] - (alturas[indice] + alturas[indice + 1]) / 2
