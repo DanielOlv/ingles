@@ -37,7 +37,7 @@ class Avatar2D(QWidget):
         "olhos_abertos": ("ollhos abertos.png", "olhos_abertos"),
         "olhos_fechados": ("ollhos fechado.png", "olhos_fechados"),
         "bocaA": ("boca/A.png", "A"),
-        "bocaRepouso": ("boca/boca repouso.png", "boca_repouso"),
+        "bocaRepouso": ("boca/repouso.png", "boca"),
         "cabelo": ("cabelo.png", "cabelo"),
     }
 
