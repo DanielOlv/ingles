@@ -11,16 +11,46 @@ class Avatar2D(QWidget):
     LIMIAR_FECHAMENTO_BOCA = 0.10
     SUAVIZACAO_ATAQUE = 0.65
     SUAVIZACAO_LIBERACAO = 0.40
+    # Ajuste o tamanho de cada componente aqui. O valor multiplica o tamanho do PNG.
     ESCALAS_RELATIVAS = {
         "olhos": 0.54,
-        "boca_aberta": 2.1,
-        "boca_fechada": 2.9,
+        "boca": 0.75,
+        "M": 0.75,
+        "I": 0.75,
+        "A": 0.75,
+        "Ã": 0.75,
+        "L": 0.75,
+        "TH": 0.75,
+        "O": 0.75,
+        "E": 0.75,
+        "S": 0.75,
+        "F": 0.75,
+        "U": 0.75,
         "cabelo": 3.1256,
     }
+    # Posição proporcional ao corpo: (x, y), com 0.0 no início e 1.0 no fim.
     POSICOES = {
         "olhos": (0.50, 0.266),
-        "boca_aberta": (0.497, 0.39),
-        "boca_fechada": (0.497, 0.4),
+        "boca": (0.498, 0.4),
+        "M": (0.498, 0.4),
+        "I": (0.498, 0.4),
+        "A": (0.498, 0.39),
+        "Ã": (0.498, 0.39),
+        "L": (0.498, 0.39),
+        "TH": (0.498, 0.39),
+        "O": (0.498, 0.39),
+        "E": (0.498, 0.395),
+        "S": (0.498, 0.395),
+        "F": (0.498, 0.395),
+        "U": (0.498, 0.395),
+    }
+    COMPONENTES = {
+        "corpo": ("upper.png", "corpo"),
+        "olhos_abertos": ("ollhos abertos.png", "olhos_abertos"),
+        "olhos_fechados": ("ollhos fechado.png", "olhos_fechados"),
+        "boca_aberta": ("boca/A.png", "A"),
+        "boca_repouso": ("boca/boca repouso.png", "boca_repouso"),
+        "cabelo": ("cabelo.png", "cabelo"),
     }
 
     def __init__(self, pai=None, diretorio=None, fundo="#0f0f0f", alinhamento="centro"):
@@ -32,19 +62,7 @@ class Avatar2D(QWidget):
             else Path(__file__).resolve().parent / "personagens" / "Casey" / "corpo"
         )
         self.setStyleSheet(f"background-color: {fundo};")
-        self._pixmaps = {
-            nome: self._aplicar_escala(
-                QPixmap(str(raiz / arquivo)), self._escala_relativa(nome)
-            )
-            for nome, arquivo in {
-                "corpo": "upper.png",
-                "olhos_abertos": "ollhos abertos.png",
-                "olhos_fechados": "ollhos fechado.png",
-                "boca_aberta": "boca aberta.png",
-                "boca_fechada": "boca fechada.png",
-                "cabelo": "cabelo.png",
-            }.items()
-        }
+        self._pixmaps = self._carregar_componentes(raiz)
         self._olhos_fechados = False
         self._boca_aberta = False
         self._intensidade_suavizada = 0.0
@@ -52,11 +70,36 @@ class Avatar2D(QWidget):
         self._timer_piscar.timeout.connect(self._piscar)
         self._timer_piscar.start(random.randint(2200, 4800))
 
+    def _carregar_componentes(self, raiz):
+        return {
+            nome: self._aplicar_escala(
+                QPixmap(str(raiz / arquivo)), self._escala_relativa(componente)
+            )
+            for nome, (arquivo, componente) in self.COMPONENTES.items()
+        }
+
+    @staticmethod
+    def _categoria_configuracao(nome):
+        nome = str(nome).lower()
+        if nome.startswith("boca"):
+            return "boca"
+        if nome.startswith("olho"):
+            return "olhos"
+        return None
+
+    def _configuracao_componente(self, nome, configuracoes, padrao):
+        if nome in configuracoes:
+            return configuracoes[nome]
+        categoria = self._categoria_configuracao(nome)
+        if categoria and categoria in configuracoes:
+            return configuracoes[categoria]
+        return padrao
+
     def _escala_relativa(self, nome):
-        for prefixo, escala in self.ESCALAS_RELATIVAS.items():
-            if nome == prefixo or nome.startswith(f"{prefixo}_"):
-                return escala
-        return 1.0
+        return self._configuracao_componente(nome, self.ESCALAS_RELATIVAS, 1.0)
+
+    def _posicao_componente(self, nome):
+        return self._configuracao_componente(nome, self.POSICOES, (0.5, 0.5))
 
     @staticmethod
     def _aplicar_escala(imagem, escala):
@@ -128,7 +171,7 @@ class Avatar2D(QWidget):
         olhos = self._pixmaps[
             "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
         ]
-        boca = self._pixmaps["boca_aberta" if self._boca_aberta else "boca_fechada"]
+        boca = self._pixmaps["boca_aberta" if self._boca_aberta else "boca_repouso"]
         cabelo = self._pixmaps["cabelo"]
         olhos_exibidos = olhos.scaled(
             max(1, round(olhos.width() * escala)),
@@ -148,20 +191,24 @@ class Avatar2D(QWidget):
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
-        nome_boca = "boca_aberta" if self._boca_aberta else "boca_fechada"
-        centro_x_olhos = x + corpo_exibido.width() * self.POSICOES["olhos"][0]
+        nome_boca = "boca_aberta" if self._boca_aberta else "boca_repouso"
+        componente_boca = self.COMPONENTES[nome_boca][1]
+        componente_olhos = self.COMPONENTES[
+            "olhos_fechados" if self._olhos_fechados else "olhos_abertos"
+        ][1]
+        posicao_boca = self._posicao_componente(componente_boca)
+        posicao_olhos = self._posicao_componente(componente_olhos)
+        centro_x_olhos = x + corpo_exibido.width() * posicao_olhos[0]
         painter.drawPixmap(
             round(centro_x_olhos - olhos_exibidos.width() / 2),
-            y + round(corpo_exibido.height() * self.POSICOES["olhos"][1]),
+            y + round(corpo_exibido.height() * posicao_olhos[1]),
             olhos_exibidos,
         )
         painter.drawPixmap(
             round(
-                x
-                + corpo_exibido.width() * self.POSICOES[nome_boca][0]
-                - boca_exibida.width() / 2
+                x + corpo_exibido.width() * posicao_boca[0] - boca_exibida.width() / 2
             ),
-            y + round(corpo_exibido.height() * self.POSICOES[nome_boca][1]),
+            y + round(corpo_exibido.height() * posicao_boca[1]),
             boca_exibida,
         )
         painter.drawPixmap(x, y, cabelo_exibido)
